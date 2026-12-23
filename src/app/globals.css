@@ -43,3 +43,7 @@
 @utility notched {
   clip-path: polygon(32px 0, 100% 0, 100% calc(100% - 32px), calc(100% - 32px) 100%, 0 100%, 0 32px);
 }
+
+@keyframes sheet {
+  from { transform: translateY(100%); }
+}

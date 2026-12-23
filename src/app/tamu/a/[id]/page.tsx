@@ -5,13 +5,14 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { fileName, useCamera } from "@/lib/camera";
-import { guestUrl, longDate } from "@/lib/card";
+import { longDate } from "@/lib/card";
 import { drainQueue } from "@/lib/drain";
 import { lookFilter } from "@/lib/look";
 import { togglePick } from "@/lib/pick";
 import { addPhoto, getPhoto, photoKeys, putPhoto, removePhoto } from "@/lib/queue";
 import { api } from "@/lib/upload";
 import { LOOKS, phase, shiftDay, type Look } from "@/lib/validate";
+import { InviteSheet } from "../invite";
 import { button, Count, painting, type Info } from "../ui";
 import { Loading, Skeleton, Spinner } from "@/app/spinner";
 
@@ -68,7 +69,7 @@ function Camera() {
   // Kept apart from `error`, which every saved shot clears: the phone camera must stay on offer.
   const [blocked, setBlocked] = useState("");
   const [busy, setBusy] = useState(false);
-  const [invited, setInvited] = useState("");
+  const sheet = useRef<HTMLDialogElement>(null);
   const tray = useRef<HTMLDialogElement>(null);
   // "?album" is the dashboard's way in: the album first, the camera only once it is closed.
   const wantsAlbum = useSearchParams().has("album");
@@ -165,19 +166,6 @@ function Camera() {
       setError("Foto gagal disiapkan, coba lagi.");
     }
     setBusy(false);
-  }
-
-  async function invite() {
-    const url = guestUrl(id);
-    try {
-      if (navigator.share) await navigator.share({ title: info!.name, url });
-      else {
-        await navigator.clipboard.writeText(url);
-        setInvited("Link tamu disalin.");
-      }
-    } catch (e) {
-      if ((e as Error).name !== "AbortError") setInvited(url); // closing the share sheet is not an error
-    }
   }
 
   async function remove(key: IDBValidKey) {
@@ -337,7 +325,7 @@ function Camera() {
             )}
 
             {error && <p role="alert" className="border-y border-white py-3 text-center font-medium">{error}</p>}
-            <p aria-live="polite" className="text-center text-sm">{sending || invited || (used > 0 ? "Semua foto yang kamu unggah sudah terkirim." : "")}</p>
+            <p aria-live="polite" className="text-center text-sm">{sending || (used > 0 ? "Semua foto yang kamu unggah sudah terkirim." : "")}</p>
             {!info.owner && (
               <a href="/" target="_blank" rel="noopener" className="flex items-center gap-4 rounded-[9px] bg-[#ebe8e2] p-4 text-black">
                 <span className="flex-1">
@@ -349,25 +337,30 @@ function Camera() {
             )}
           </div>
 
-          <div className="sticky bottom-0 mt-auto bg-[#151413] px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <div className="mx-auto flex max-w-md gap-3">
-              {drafts.length > 0 && (
-                <button type="button" className={`${button} gap-2 border border-white/25`} disabled={busy || ticked.length === 0} onClick={upload}>
-                  {busy ? <Spinner className="size-5" /> : <Upload className="size-5" aria-hidden />}
-                  {ticked.length ? `Unggah ${ticked.length}` : "Unggah"}
-                </button>
-              )}
-              <button type="button" onClick={invite} className="inline-flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-[28.8px] bg-[#ebe8e2] font-medium text-black active:scale-[0.98]">
-                <QrCode className="size-5" aria-hidden />
-                Undang tamu
-              </button>
+          {(info.owner || drafts.length > 0) && (
+            <div className="sticky bottom-0 mt-auto bg-[#151413] px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <div className="mx-auto flex max-w-md gap-3">
+                {drafts.length > 0 && (
+                  <button type="button" className={`${button} gap-2 border border-white/25`} disabled={busy || ticked.length === 0} onClick={upload}>
+                    {busy ? <Spinner className="size-5" /> : <Upload className="size-5" aria-hidden />}
+                    {ticked.length ? `Unggah ${ticked.length}` : "Unggah"}
+                  </button>
+                )}
+                {info.owner && (
+                  <button type="button" onClick={() => { sheet.current?.showModal(); sheet.current?.focus(); }} className="inline-flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-[28.8px] bg-[#ebe8e2] font-medium text-black active:scale-[0.98]">
+                    <QrCode className="size-5" aria-hidden />
+                    Undang tamu
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </div>
         <button type="button" aria-label={wantsAlbum ? "Kembali ke dashboard" : "Kembali ke kamera"} onClick={() => (wantsAlbum ? router.push("/dashboard") : tray.current?.close())} className="fixed top-[max(0.75rem,env(safe-area-inset-top))] right-3 grid size-11 cursor-pointer place-items-center rounded-full bg-black text-white">
           <X className="size-5" aria-hidden />
         </button>
       </dialog>
+      {info.owner && <InviteSheet sheet={sheet} id={id} name={info.name} />}
     </>
   );
 }
