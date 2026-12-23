@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ART, Crop, Hexagon } from "../art";
 import { CHECKOUT, EMPTY, GUESTS, guestsText, KEY, longDate, LOOKS, MADE, QUOTAS, reachable, REVEALS, rupiah, STEPS, today, TYPES, UNLIMITED, wa, type Order } from "../order";
+import { Spinner } from "@/app/spinner";
 
 const questions: Record<(typeof STEPS)[number], string> = {
   type: "Acara apa yang kamu rencanakan?",
@@ -226,7 +227,7 @@ function Checkout({ order, heading }: { order: Order; heading: React.RefObject<H
       >
         <div>
           <p className="text-[15px]">Paket {guestsText(order.guests)}{order.guests !== UNLIMITED && `, hingga ${(order.guests * order.quota).toLocaleString("id-ID")} foto`}</p>
-          <p aria-live="polite" className="display mt-3 text-[43px] leading-[1.1]">{price !== undefined ? rupiah(price) : prices ? "Harga belum tersedia" : "Memuat harga..."}</p>
+          <p aria-live="polite" className="display mt-3 text-[43px] leading-[1.1]">{price !== undefined ? rupiah(price) : prices ? "Harga belum tersedia" : <span className="flex items-center justify-center gap-3 text-2xl"><Spinner className="size-6" />Memuat harga...</span>}</p>
         </div>
         <label className="grid gap-1 text-[15px]">
           Email untuk link album
@@ -237,7 +238,7 @@ function Checkout({ order, heading }: { order: Order; heading: React.RefObject<H
           Vendor foto (boleh kosong)
           <input maxLength={60} autoComplete="organization" value={vendor} onChange={(e) => setVendor(e.target.value)} className="min-h-11 border-b border-paper bg-transparent text-base" />
         </label>
-        <button disabled={!ready || busy} className="pill pill-reverse">{busy ? "Sebentar..." : "Aktifkan album"}</button>
+        <button disabled={!ready || busy} className="pill pill-reverse">{busy ? <><Spinner className="mr-2 size-4" />Sebentar...</> : "Aktifkan album"}</button>
         {error && <p role="alert" className="border-y border-paper py-3 text-[15px]">{error}</p>}
         <p className="text-[15px]">Pembayaran diproses oleh Midtrans. Ada kendala? <a href={wa("Halo Ranah Digital, saya butuh bantuan mengaktifkan album Vialensa.")} target="_blank" rel="noopener" className="underline">Tulis ke kami</a>.</p>
       </form>

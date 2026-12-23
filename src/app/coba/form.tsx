@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Spinner } from "@/app/spinner";
 
 const field = "min-h-11 border-b border-ink bg-transparent";
 
@@ -37,7 +38,7 @@ export function Form() {
         <input type="email" required maxLength={100} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={field} />
       </label>
       {error && <p role="alert" className="border-y border-ink py-3 text-[15px]">{error}</p>}
-      <button disabled={busy} className="pill disabled:opacity-50">{busy ? "Membuat album..." : "Mulai uji coba"}</button>
+      <button disabled={busy} className="pill disabled:opacity-50">{busy ? <><Spinner className="mr-2 size-4" />Membuat album...</> : "Mulai uji coba"}</button>
     </form>
   );
 }

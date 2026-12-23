@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ART, Beside } from "../art";
 import { Header } from "../header";
+import { Spinner } from "@/app/spinner";
 
 export default function MasukPage() {
   const [email, setEmail] = useState("");
@@ -38,7 +39,7 @@ export default function MasukPage() {
               <input type="email" required maxLength={100} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="min-h-11 border-b border-ink bg-transparent" />
             </label>
             {error && <p role="alert" className="border-y border-ink py-3 text-[15px]">{error}</p>}
-            <button disabled={state === "busy"} className="pill disabled:opacity-50">{state === "busy" ? "Mengirim..." : "Kirim link masuk"}</button>
+            <button disabled={state === "busy"} className="pill disabled:opacity-50">{state === "busy" ? <><Spinner className="mr-2 size-4" />Mengirim...</> : "Kirim link masuk"}</button>
           </form>
         )}
         <p className="text-[15px]">Belum punya album? <Link href="/buat" className="-my-3 inline-block py-3 underline">Buat album</Link></p>

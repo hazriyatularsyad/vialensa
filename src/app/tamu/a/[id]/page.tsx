@@ -13,6 +13,7 @@ import { addPhoto, getPhoto, photoKeys, putPhoto, removePhoto } from "@/lib/queu
 import { api } from "@/lib/upload";
 import { LOOKS, phase, shiftDay, type Look } from "@/lib/validate";
 import { button, Count, painting, type Info } from "../ui";
+import { Loading, Skeleton, Spinner } from "@/app/spinner";
 
 const REFRESH = 15_000;
 // shortcut: unsent shots live in the phone's storage, so there is a ceiling; raise it if guests hit it.
@@ -33,7 +34,7 @@ async function countMe(id: string) {
 export default function CameraPage() {
   return (
     <main className="fixed inset-0 z-50 flex flex-col bg-black text-white">
-      <Suspense fallback={<Status text="Membuka kamera..." />}>
+      <Suspense fallback={<Loading text="Memuat..." className="m-auto px-8" />}>
         <Camera />
       </Suspense>
     </main>
@@ -73,7 +74,7 @@ function Camera() {
   const wantsAlbum = useSearchParams().has("album");
   const router = useRouter();
   const [atAlbum, setAtAlbum] = useState(wantsAlbum);
-  const [photos, setPhotos] = useState<string[] | null>([]);
+  const [photos, setPhotos] = useState<string[] | null>();
   const endpoint = `/api/tamu/${id}/upload`;
 
   const refresh = useCallback(async () => {
@@ -124,7 +125,7 @@ function Camera() {
   const owner = Boolean(info?.owner);
   const count = info?.photos;
   useEffect(() => {
-    if (owner) api<{ photos: string[] | null }>(`/api/tamu/${id}/foto`).then((data) => setPhotos(data.photos), () => {});
+    if (owner) api<{ photos: string[] | null }>(`/api/tamu/${id}/foto`).then((data) => setPhotos(data.photos), () => setPhotos((old) => old ?? []));
   }, [id, owner, count]);
 
   async function keep(blob: Blob) {
@@ -185,7 +186,7 @@ function Camera() {
     await refresh();
   }
 
-  if (!info) return <Status text={error || "Membuka kamera..."} />;
+  if (!info) return error ? <Status text={error} /> : <Loading text={wantsAlbum ? "Membuka album..." : "Membuka kamera..."} className="m-auto px-8" />;
 
   const sending = pending > 0 ? `${pending} foto sedang dikirim, jangan tutup halaman ini.` : "";
   const closed = phase(info.date) === "before"
@@ -218,6 +219,7 @@ function Camera() {
         <video ref={video} autoPlay muted playsInline onLoadedMetadata={onReady} style={{ filter: lookFilter(LOOKS[look].mix) }} className="size-full object-contain" />
         {!ready && (
           <div className="absolute inset-0 grid content-center justify-items-center gap-3 px-8 text-center">
+            {info.open && !error && !blocked && <Spinner className="size-8" />}
             <p role="status">{info.open ? error || blocked || "Izinkan akses kamera untuk mulai memotret." : closed}</p>
             {info.open && blocked && (
               <label className="inline-flex min-h-11 cursor-pointer items-center justify-center underline has-focus-visible:outline-2">
@@ -259,7 +261,7 @@ function Camera() {
           </button>
           <p className="text-center text-[13px]">Sisa unggah<br /><b className="text-lg font-medium">{left}</b></p>
         </div>
-        <p aria-live="polite" className="min-h-4 px-5 text-center text-xs">{sending}</p>
+        <p aria-live="polite" className="flex min-h-4 items-center justify-center gap-2 px-5 text-center text-xs">{sending && <Spinner className="size-3" />}{sending}</p>
       </div>
 
       <dialog ref={tray} onClose={() => (wantsAlbum ? router.push("/dashboard") : setAtAlbum(false))} aria-label="Album acara" className="m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto bg-[#151413] text-white">
@@ -286,15 +288,20 @@ function Camera() {
           <div className="mx-auto grid w-full max-w-md content-start gap-4 px-5 py-4">
             {!info.owner ? (
               <p className="rounded-[9px] border border-white/20 px-4 py-3 text-center text-sm">Hanya pemilik acara yang bisa melihat semua foto acara ini.</p>
+            ) : photos === undefined ? (
+              <div role="status" aria-label="Memuat foto" className="grid grid-cols-3 gap-2">
+                {[0, 1, 2, 3, 4, 5].map((n) => <Skeleton key={n} className="aspect-[3/4]" />)}
+              </div>
             ) : !photos?.length ? (
               <p className="rounded-[9px] border border-white/20 px-4 py-3 text-center text-sm">{photos ? "Belum ada foto dari tamu." : <>Foto masih disimpan. Tekan &quot;QR dan buka album&quot; di <Link href="/dashboard" className="underline">dashboard</Link> untuk melihatnya.</>}</p>
             ) : (
               <ul aria-label="Foto dari tamu" className="grid grid-cols-3 gap-2">
                 {photos.map((photo, i) => (
                   <li key={photo}>
-                    <a href={`/api/tamu/${id}/foto?f=${photo}`} target="_blank" rel="noopener" className="block aspect-[3/4] overflow-hidden rounded-[9px] bg-white/10">
+                    <a href={`/api/tamu/${id}/foto?f=${photo}`} target="_blank" rel="noopener" className="relative block aspect-[3/4] overflow-hidden rounded-[9px]">
+                      <Skeleton className="absolute inset-0" />
                       {/* eslint-disable-next-line @next/next/no-img-element -- already sized, behind the owner's cookie */}
-                      <img src={`/api/tamu/${id}/foto?f=${photo}`} alt={`Foto tamu ${i + 1}`} loading="lazy" className="size-full object-cover" />
+                      <img src={`/api/tamu/${id}/foto?f=${photo}`} alt={`Foto tamu ${i + 1}`} loading="lazy" className="relative size-full object-cover" />
                     </a>
                   </li>
                 ))}
@@ -346,7 +353,7 @@ function Camera() {
             <div className="mx-auto flex max-w-md gap-3">
               {drafts.length > 0 && (
                 <button type="button" className={`${button} gap-2 border border-white/25`} disabled={busy || ticked.length === 0} onClick={upload}>
-                  <Upload className="size-5" aria-hidden />
+                  {busy ? <Spinner className="size-5" /> : <Upload className="size-5" aria-hidden />}
                   {ticked.length ? `Unggah ${ticked.length}` : "Unggah"}
                 </button>
               )}

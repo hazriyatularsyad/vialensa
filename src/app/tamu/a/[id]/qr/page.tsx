@@ -7,13 +7,14 @@ import { bitmap, drawCard, guestUrl, longDate, PRESETS } from "@/lib/card";
 import { api } from "@/lib/upload";
 import { shiftDay, TYPES, type EventType } from "@/lib/validate";
 import { button, field, painting } from "../../ui";
+import { Loading, Spinner } from "@/app/spinner";
 
 type Owned = { name: string; date: string; vendor: string; type: EventType; album: string | null };
 
 export default function QrPage() {
   return (
     <main className="mx-auto max-w-5xl px-6 py-10">
-      <Suspense fallback={<p role="status">Memuat...</p>}>
+      <Suspense fallback={<Loading text="Memuat..." />}>
         <Editor />
       </Suspense>
     </main>
@@ -30,6 +31,7 @@ function Editor() {
   const [picked, setPicked] = useState("");
   const [background, setBackground] = useState<ImageBitmap>();
   const [error, setError] = useState("");
+  const [opening, setOpening] = useState(false);
 
   useEffect(() => {
     api<Owned>(owner).then(async (data) => {
@@ -59,12 +61,15 @@ function Editor() {
 
   async function open() {
     if (!confirm("Buka album sekarang? Foto terbaru akan tampil di halaman tamu.")) return;
+    setOpening(true);
     try {
       const { album } = await api<{ album: string }>(owner, {});
       setInfo((old) => old && { ...old, album });
       setError("");
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setOpening(false);
     }
   }
 
@@ -81,7 +86,7 @@ function Editor() {
 
   if (!info) return error
     ? <div className="grid justify-items-start gap-4"><p role="alert">{error}</p><Link href="/masuk" className={button}>Minta link baru</Link></div>
-    : <p role="status">Memuat...</p>;
+    : <Loading text="Memuat..." />;
 
   return (
     <div className="grid items-start gap-8 md:grid-cols-[minmax(0,420px)_1fr] md:grid-rows-[auto_1fr] md:gap-x-16">
@@ -94,7 +99,7 @@ function Editor() {
           ) : (
             <>
               <p>Album belum dibuka. Buka saat kamu siap melihat fotonya.</p>
-              <button type="button" className={button} onClick={open}>Buka album sekarang</button>
+              <button type="button" className={button} onClick={open} disabled={opening}>{opening ? <><Spinner className="mr-2 size-4" />Membuka album...</> : "Buka album sekarang"}</button>
             </>
           )}
         </div>

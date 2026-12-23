@@ -9,6 +9,7 @@ import { phase, shiftDay, type EventType } from "@/lib/validate";
 import { Mark } from "../art";
 import { guestsText, rupiah, TRIAL, UNLIMITED } from "../order";
 import { painting } from "../tamu/a/ui";
+import { Skeleton, Spinner } from "@/app/spinner";
 
 type Album = {
   id: string; name: string; date: string; type: EventType; guests: number; quota: number;
@@ -81,7 +82,7 @@ export default function DashboardPage() {
                 <p className="text-[13px] text-paper/70">{longDate(a.date)}. {a.guests === UNLIMITED ? "Tamu tanpa batas" : `Sampai ${guestsText(a.guests)}`}, {a.quota} foto per tamu</p>
                 <p className="display text-[26px] lining-nums">{a.price ? rupiah(a.price) : "Harga belum tersedia"}</p>
                 <button type="button" disabled={!a.price || Boolean(paying)} onClick={() => pay(a)} className="pill pill-reverse">
-                  {paying === a.id ? "Membuka..." : "Bayar sekarang"}
+                  {paying === a.id ? <><Spinner className="mr-2 size-4" />Membuka...</> : "Bayar sekarang"}
                 </button>
               </article>
             ))}
@@ -107,7 +108,7 @@ export default function DashboardPage() {
         )}
 
         {!albums ? (
-          !error && <div role="status" aria-label="Memuat album" className="aspect-[3/4] w-full max-w-[370px] animate-pulse rounded-card bg-paper/10" />
+          !error && <div role="status" aria-label="Memuat album" className="w-full max-w-[370px]"><Skeleton className="aspect-[3/4] rounded-card!" /></div>
         ) : albums.length === 0 ? (
           <div className="grid max-w-md gap-4">
             <p>Belum ada album di browser ini. Kalau sudah pernah membuat album, masuk dengan emailmu.</p>
