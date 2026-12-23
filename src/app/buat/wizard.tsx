@@ -3,6 +3,7 @@
 import { motion } from "motion/react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ART, Crop, Hexagon } from "../art";
+import { priceFor } from "@/lib/pay";
 import { CHECKOUT, EMPTY, GUESTS, guestsText, KEY, longDate, LOOKS, MADE, QUOTAS, reachable, REVEALS, rupiah, STEPS, today, TYPES, UNLIMITED, wa, type Order } from "../order";
 import { Spinner } from "@/app/spinner";
 
@@ -18,11 +19,19 @@ const questions: Record<(typeof STEPS)[number], string> = {
 
 function saved(): Order {
   try {
-    const order = { ...EMPTY, ...JSON.parse(sessionStorage.getItem(KEY) ?? "{}") };
+    let order = { ...EMPTY, ...JSON.parse(sessionStorage.getItem(KEY) ?? "{}") };
     const query = new URLSearchParams(location.search); // set by the header's "Untuk acara" menu and /harga
     const type = query.get("acara");
     const guests = Number(query.get("tamu"));
-    return { ...order, ...(type && Object.hasOwn(TYPES, type) && { type }), ...(GUESTS.some((n) => n === guests) && { guests }) };
+    const quota = Number(query.get("foto"));
+    const before = order;
+    order = { ...order, ...(type && Object.hasOwn(TYPES, type) && { type }), ...(GUESTS.some((n) => n === guests) && { guests }), ...(QUOTAS.some((n) => n === quota) && { quota }) };
+    // An unpaid album keeps the package it was made with, so a new pick must not pay for the old one.
+    if (order.guests !== before.guests || order.quota !== before.quota) {
+      sessionStorage.removeItem(MADE);
+      sessionStorage.setItem(KEY, JSON.stringify(order));
+    }
+    return order;
   } catch {
     return EMPTY; // storage blocked or edited by hand: start over
   }
@@ -90,13 +99,19 @@ export function Wizard() {
         {id === "guests" && (
           <>
             <Choices name={id} value={order.guests} options={GUESTS.map((n) => [n, n === UNLIMITED ? "Tanpa batas" : String(n)])} pick={(n) => set({ guests: Number(n) as Order["guests"] })} />
-            <p className="max-w-[44ch] text-center">Hitung yang akan memotret, bukan semua undangan. Harganya mengikuti jumlah ini, <a href="/harga" target="_blank" className="underline">lihat daftar harga</a>.</p>
+            <p className="max-w-[44ch] text-center">Hitung yang akan memotret, bukan semua undangan. Harganya mengikuti jumlah ini dan jumlah foto per tamu, <a href="/harga" target="_blank" className="underline">lihat daftar harga</a>.</p>
           </>
         )}
         {id === "quota" && (
           <>
-            <Choices name={id} value={order.quota} options={QUOTAS.map((n) => [n, String(n)])} pick={(n) => set({ quota: Number(n) as Order["quota"] })} />
-            <p aria-live="polite">{order.guests === UNLIMITED ? `${order.quota} foto untuk setiap tamu, tanpa batas tamu.` : `${order.guests} tamu, hingga ${(order.guests * order.quota).toLocaleString("id-ID")} foto.`}</p>
+            {order.guests === UNLIMITED ? (
+              <p className="display text-center text-[34px] leading-[1.1]">Tanpa batas, sama seperti jumlah tamunya</p>
+            ) : (
+              <>
+                <Choices name={id} value={order.quota} options={QUOTAS.map((n) => [n, String(n)])} pick={(n) => set({ quota: Number(n) as Order["quota"] })} />
+                <p aria-live="polite">{`${order.guests} tamu, hingga ${(order.guests * order.quota).toLocaleString("id-ID")} foto.`}</p>
+              </>
+            )}
           </>
         )}
         {id === "look" && (
@@ -143,7 +158,7 @@ function Choices({ name, value, options, pick, stacked }: { name: string; value:
 }
 
 const included = (order: Order): [string, string][] => [
-  [order.guests === UNLIMITED ? "Kamera tamu tanpa batas" : `${order.guests} kamera tamu`, `${order.quota} foto per tamu`],
+  [order.guests === UNLIMITED ? "Kamera tamu tanpa batas" : `${order.guests} kamera tamu`, order.guests === UNLIMITED ? "Foto tanpa batas" : `${order.quota} foto per tamu`],
   ["QR dan link album", "Tanpa unduh aplikasi"],
   ["Waktu buka foto", REVEALS[order.reveal][0]],
   ["Galeri acaramu", "Online, hanya untukmu"],
@@ -155,7 +170,7 @@ function Checkout({ order, heading }: { order: Order; heading: React.RefObject<H
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [prices, setPrices] = useState<Record<string, number>>();
-  const price = prices?.[order.guests];
+  const price = prices && priceFor(prices, order.guests, order.quota);
   const ready = price !== undefined && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
   useEffect(() => {
@@ -190,7 +205,7 @@ function Checkout({ order, heading }: { order: Order; heading: React.RefObject<H
     ["Jenis acara", order.type && TYPES[order.type]],
     ["Tanggal", longDate(order.date)],
     ["Jumlah tamu", order.guests === UNLIMITED ? "Tanpa batas" : order.guests],
-    ["Foto per tamu", order.quota],
+    ["Foto per tamu", order.guests === UNLIMITED ? "Tanpa batas" : order.quota],
     ["Kamera", LOOKS[order.look][0]],
     ["Album dibuka", REVEALS[order.reveal][0]],
     ["Nama album", order.name],

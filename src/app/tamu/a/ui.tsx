@@ -15,10 +15,11 @@ export const field = "min-h-12 w-full border-b border-black bg-transparent text-
 export const painting = (type: EventType) => `/lukisan/${type}.jpg`;
 
 /** Counts up to the new value, so a photo arriving is noticed. */
-export function Count({ value, label }: { value: number; label: string }) {
+export function Count({ value, label }: { value: number | "∞"; label: string }) {
   const digits = useRef<HTMLSpanElement>(null);
   const shown = useRef(0);
   useEffect(() => {
+    if (value === "∞") return void (digits.current!.textContent = value);
     const from = shown.current;
     const start = performance.now();
     const length = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 900;
@@ -35,7 +36,7 @@ export function Count({ value, label }: { value: number; label: string }) {
   return (
     <div className="grid justify-items-center gap-1">
       <span ref={digits} aria-hidden className="font-display text-[40px] leading-none font-medium lining-nums tabular-nums">0</span>
-      <span className="text-[15px]"><span className="sr-only">{value.toLocaleString("id-ID")} </span>{label}</span>
+      <span className="text-[15px]"><span className="sr-only">{value === "∞" ? "Tanpa batas" : value.toLocaleString("id-ID")} </span>{label}</span>
     </div>
   );
 }

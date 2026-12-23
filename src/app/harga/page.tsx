@@ -6,7 +6,7 @@ import { Header } from "../header";
 import { wa } from "../order";
 import { Picker } from "./picker";
 
-export const metadata: Metadata = { title: "Harga | Vialensa", description: "Sekali bayar untuk satu acara. Harganya mengikuti jumlah tamu yang memotret." };
+export const metadata: Metadata = { title: "Harga | Vialensa", description: "Sekali bayar untuk satu acara. Harganya mengikuti jumlah tamu dan jepretan per tamu." };
 
 const faqs = [
   ["Apakah ini langganan?", "Tidak. Kamu bayar sekali untuk satu acara, tanpa biaya bulanan."],

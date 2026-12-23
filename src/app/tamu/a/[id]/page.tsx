@@ -7,11 +7,13 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { fileName, useCamera } from "@/lib/camera";
 import { longDate } from "@/lib/card";
 import { drainQueue } from "@/lib/drain";
+import { FRAMES, frameLayout, framePhotos, frameSlots, STRIP_SHOTS, type Frame } from "@/lib/frame";
+import { frameFonts, paintFrame } from "@/lib/frame-art";
 import { lookFilter } from "@/lib/look";
 import { togglePick } from "@/lib/pick";
 import { addPhoto, getPhoto, photoKeys, putPhoto, removePhoto } from "@/lib/queue";
 import { api } from "@/lib/upload";
-import { LOOKS, phase, shiftDay, type Look } from "@/lib/validate";
+import { LOOKS, MAX_GUESTS, phase, shiftDay, type Look } from "@/lib/validate";
 import { InviteSheet } from "../invite";
 import { button, Count, painting, type Info } from "../ui";
 import { Loading, Skeleton, Spinner } from "@/app/spinner";
@@ -55,6 +57,24 @@ function Thumb({ blob, className }: { blob: Blob; className: string }) {
   return <img ref={image} alt="" className={className} />;
 }
 
+/** The same decorated paper that goes into the photo, laid over the live video. */
+function FrameArt({ kind, videoW, videoH, type, title, date }: { kind: "polaroid" | "strip"; videoW: number; videoH: number; type: Info["type"]; title: string; date: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let stale = false;
+    frameFonts().then((fonts) => {
+      const paper = canvas.current;
+      if (stale || !paper) return;
+      const at = frameLayout(kind, 1, videoW, videoH);
+      paper.width = at.width;
+      paper.height = at.height;
+      paintFrame(paper.getContext("2d")!, at, frameSlots(at, 1), type, title, date, fonts);
+    });
+    return () => { stale = true; };
+  }, [kind, videoW, videoH, type, title, date]);
+  return <canvas ref={canvas} aria-hidden className="pointer-events-none absolute inset-0 size-full" />;
+}
+
 function Camera() {
   const { id } = useParams<{ id: string }>();
   const [info, setInfo] = useState<Info | null>(null);
@@ -69,6 +89,9 @@ function Camera() {
   // Kept apart from `error`, which every saved shot clears: the phone camera must stay on offer.
   const [blocked, setBlocked] = useState("");
   const [busy, setBusy] = useState(false);
+  const [frame, setFrame] = useState<Frame>("polos");
+  const [size, setSize] = useState({ w: 3, h: 4 });
+  const [countdown, setCountdown] = useState<{ shot: number; seconds: number } | null>(null);
   const sheet = useRef<HTMLDialogElement>(null);
   const tray = useRef<HTMLDialogElement>(null);
   // "?album" is the dashboard's way in: the album first, the camera only once it is closed.
@@ -113,8 +136,9 @@ function Camera() {
   }, [drain]);
 
   const look = chosen ?? info?.look ?? "asli";
-  const { video, ready, onReady, capture } = useCamera(Boolean(info?.open && !info.full && !atAlbum), facing, setBlocked, look);
+  const { video, ready, mirrored, onReady, capture } = useCamera(Boolean(info?.open && !info.full && !atAlbum), facing, setBlocked, look);
   const left = info ? Math.max(0, info.quota - used) : 0;
+  const unlimited = Boolean(info && info.quota >= MAX_GUESTS);
   const ticked = picked.filter((key) => drafts.some((d) => d.key === key));
 
   const loaded = Boolean(info);
@@ -141,11 +165,28 @@ function Camera() {
     }
   }
 
+  const framed = (shots: Blob[], kind: "polaroid" | "strip") => framePhotos(shots, kind, info!.type, info!.name, longDate(info!.date));
+
   async function shoot() {
+    // Checked before the countdown, so nobody poses three times for a strip that cannot be kept.
+    if (drafts.length >= MAX_DRAFTS) return setError("Jepretan penuh. Unggah atau hapus beberapa dulu.");
     setBusy(true);
-    const blob = await capture().catch(() => null);
-    if (blob) await keep(blob);
-    else setError("Foto gagal diambil, coba lagi.");
+    try {
+      const shots: Blob[] = [];
+      for (let shot = 1; shot <= (frame === "strip" ? STRIP_SHOTS : 1); shot++) {
+        for (let seconds = frame === "strip" ? 3 : 0; seconds > 0; seconds--) {
+          setCountdown({ shot, seconds });
+          await new Promise((done) => setTimeout(done, 1000));
+        }
+        const blob = await capture();
+        if (!blob) throw new Error("no photo");
+        shots.push(blob);
+      }
+      await keep(frame === "polos" ? shots[0] : await framed(shots, frame));
+    } catch {
+      setError("Foto gagal diambil, coba lagi.");
+    }
+    setCountdown(null);
     setBusy(false);
   }
 
@@ -190,6 +231,9 @@ function Camera() {
     );
   }
 
+  const at = ready && frame !== "polos" ? frameLayout(frame, 1, size.w, size.h) : null;
+  const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
+
   return (
     <>
       <header className="flex items-start justify-between gap-4 px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
@@ -197,14 +241,36 @@ function Camera() {
           <h1 className="truncate font-display text-[26px] leading-tight">{info.name}</h1>
           <p className="text-[13px]">{info.scans.toLocaleString("id-ID")} tamu · {info.photos.toLocaleString("id-ID")} foto</p>
         </div>
-        <button type="button" aria-label="Balik kamera" onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-white/15">
+        <button type="button" aria-label="Balik kamera" disabled={busy} onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-white/15">
           <SwitchCamera className="size-5" aria-hidden />
         </button>
       </header>
 
-      <div className="relative min-h-0 flex-1">
-        {/* contain, not cover: what the guest frames is what gets saved. */}
-        <video ref={video} autoPlay muted playsInline onLoadedMetadata={onReady} style={{ filter: lookFilter(LOOKS[look].mix) }} className="size-full object-contain" />
+      <div className="relative grid min-h-0 flex-1 place-items-center [container-type:size]">
+        {/* The video keeps its place in the tree whatever the frame, or it would lose its stream. */}
+        <div
+          className={at ? "relative" : "absolute inset-0"}
+          style={at ? { width: `min(100cqw - 32px, (100cqh - 8px) * ${at.width / at.height})`, aspectRatio: `${at.width} / ${at.height}` } : undefined}
+        >
+          {/* No frame: contain, not cover, so what the guest frames is what gets saved. */}
+          <video
+            ref={video}
+            autoPlay
+            muted
+            playsInline
+            onLoadedMetadata={(e) => { setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight }); onReady(); }}
+            onResize={(e) => setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })}
+            style={{ filter: lookFilter(LOOKS[look].mix), ...(at && { left: percent(at.pad, at.width), top: percent(at.pad, at.height), width: percent(at.w, at.width), height: percent(at.h, at.height) }) }}
+            className={`${at ? "absolute object-cover" : "size-full object-contain"} ${mirrored ? "-scale-x-100" : ""}`}
+          />
+          {at && frame !== "polos" && <FrameArt kind={frame} videoW={size.w} videoH={size.h} type={info.type} title={info.name} date={longDate(info.date)} />}
+        </div>
+        {countdown && (
+          <p role="status" className="pointer-events-none absolute inset-0 grid place-content-center text-center [text-shadow:0_1px_8px_rgba(0,0,0,.8)]">
+            <span className="font-display text-[96px] leading-none text-white">{countdown.seconds}</span>
+            <span className="text-sm font-medium text-white">Foto {countdown.shot} dari {STRIP_SHOTS}</span>
+          </p>
+        )}
         {!ready && (
           <div className="absolute inset-0 grid content-center justify-items-center gap-3 px-8 text-center">
             {info.open && !error && !blocked && <Spinner className="size-8" />}
@@ -220,7 +286,7 @@ function Camera() {
                   onChange={async (e) => {
                     const input = e.currentTarget;
                     const file = input.files?.[0];
-                    if (file) await keep(file);
+                    if (file) await keep(frame === "polos" ? file : await framed([file], frame).catch(() => file));
                     input.value = "";
                   }}
                 />
@@ -232,22 +298,29 @@ function Camera() {
       </div>
 
       <div className="grid gap-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div role="radiogroup" aria-label="Bingkai" className="flex justify-center-safe gap-2 overflow-x-auto px-4">
+          {(Object.keys(FRAMES) as Frame[]).map((key) => (
+            <button key={key} type="button" role="radio" aria-checked={frame === key} disabled={busy} onClick={() => setFrame(key)} className="min-h-11 shrink-0 cursor-pointer rounded-full border border-white/30 px-3.5 text-sm disabled:cursor-not-allowed aria-checked:border-white aria-checked:bg-white aria-checked:text-black">
+              {FRAMES[key]}
+            </button>
+          ))}
+        </div>
         <div role="radiogroup" aria-label="Filter" className="flex justify-center-safe gap-2 overflow-x-auto px-4">
           {(Object.keys(LOOKS) as Look[]).map((key) => (
-            <button key={key} type="button" role="radio" aria-checked={look === key} onClick={() => setLook(key)} className="min-h-11 shrink-0 cursor-pointer rounded-full px-3.5 text-sm aria-checked:bg-white aria-checked:text-black">
+            <button key={key} type="button" role="radio" aria-checked={look === key} disabled={busy} onClick={() => setLook(key)} className="min-h-11 shrink-0 cursor-pointer rounded-full px-3.5 text-sm aria-checked:bg-white aria-checked:text-black">
               {LOOKS[key].label}
             </button>
           ))}
         </div>
         <div className="grid grid-cols-3 items-center justify-items-center px-5">
-          <button type="button" onClick={() => tray.current?.showModal()} aria-label={`Lihat jepretan, ${drafts.length} belum diunggah`} className="relative grid size-14 cursor-pointer place-items-center rounded-[9px] bg-white/15">
-            {drafts.length ? <Thumb blob={drafts[drafts.length - 1].blob} className="size-full rounded-[9px] object-cover" /> : <Images className="size-6" aria-hidden />}
+          <button type="button" onClick={() => tray.current?.showModal()} aria-label={`Lihat jepretan, ${drafts.length} belum diunggah`} disabled={busy} className="relative grid size-14 cursor-pointer place-items-center rounded-[9px] bg-white/15">
+            {drafts.length ? <Thumb blob={drafts[drafts.length - 1].blob} className="absolute inset-0 size-full rounded-[9px] object-cover" /> : <Images className="size-6" aria-hidden />}
             {drafts.length > 0 && <span className="absolute -top-2 -right-2 grid min-w-6 place-items-center rounded-full bg-white px-1.5 text-[13px] font-medium text-black">{drafts.length}</span>}
           </button>
           <button type="button" aria-label="Jepret" disabled={!ready || busy} onClick={shoot} className="size-18 cursor-pointer rounded-full border-4 border-white p-1 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40">
             <span className="block size-full rounded-full bg-white" />
           </button>
-          <p className="text-center text-[13px]">Sisa unggah<br /><b className="text-lg font-medium">{left}</b></p>
+          <p className="text-center text-[13px]">Sisa unggah<br /><b className="text-lg font-medium">{unlimited ? "∞" : left}</b></p>
         </div>
         <p aria-live="polite" className="flex min-h-4 items-center justify-center gap-2 px-5 text-center text-xs">{sending && <Spinner className="size-3" />}{sending}</p>
       </div>
@@ -267,7 +340,7 @@ function Camera() {
               <h2 className="font-display text-[34px] leading-[1.1] text-balance wrap-break-word">{info.name}</h2>
               <div className="mx-auto grid w-full max-w-md grid-cols-3 divide-x divide-white/30">
                 <Count value={info.photos} label="Momen" />
-                <Count value={left} label="Sisa jepret" />
+                <Count value={unlimited ? "∞" : left} label="Sisa jepret" />
                 <Count value={info.scans} label="Orang" />
               </div>
             </div>
@@ -300,14 +373,14 @@ function Camera() {
               !wantsAlbum && <p className="py-8 text-center">Belum ada jepretanmu yang menunggu. Tutup layar ini lalu jepret.</p>
             ) : (
               <>
-                <p className="text-center text-[15px]">{left > 0 ? `Pilih sampai ${left} foto untuk diunggah.` : "Jatah unggahmu sudah habis. Terima kasih sudah ikut memotret!"}</p>
+                <p className="text-center text-[15px]">{unlimited ? "Pilih foto untuk diunggah." : left > 0 ? `Pilih sampai ${left} foto untuk diunggah.` : "Jatah unggahmu sudah habis. Terima kasih sudah ikut memotret!"}</p>
                 <ul className="grid grid-cols-3 gap-2">
                   {drafts.map((shot, i) => {
                     const on = ticked.includes(shot.key);
                     return (
                       <li key={String(shot.key)} className="relative">
                         <button type="button" aria-pressed={on} aria-label={`Pilih foto ${i + 1}`} disabled={!on && ticked.length >= left} onClick={() => setPicked(togglePick(ticked, shot.key, left))} className="block aspect-[3/4] w-full cursor-pointer overflow-hidden rounded-[9px] outline-offset-2 outline-white disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:outline-3">
-                          <Thumb blob={shot.blob} className="size-full object-cover" />
+                          <Thumb blob={shot.blob} className="size-full bg-white/10 object-contain" />
                         </button>
                         {on && <Check aria-hidden className="pointer-events-none absolute top-1.5 left-1.5 size-7 rounded-full bg-white p-1.5 text-black" />}
                         <button type="button" aria-label={`Hapus foto ${i + 1}`} onClick={() => remove(shot.key)} className="absolute right-1 bottom-1 grid size-11 cursor-pointer place-items-center rounded-full bg-black/70 text-white">

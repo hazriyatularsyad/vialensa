@@ -37,7 +37,8 @@ export function parseEvent(body: unknown): EventInput | null {
   const real = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().startsWith(date);
   if (!name || name.length > 80 || vendor.length > 60 || !real || !type) return null;
   if (!b.quota) return { name, date, vendor, type };
-  const quota = QUOTAS.find((q) => q === Number(b.quota));
+  // The unlimited package has unlimited shots too, whatever number came along.
+  const quota = Number(b.guests) === MAX_GUESTS ? MAX_GUESTS : QUOTAS.find((q) => q === Number(b.quota));
   if (!quota || (b.reveal !== "langsung" && b.reveal !== "nanti")) return null;
   const look = b.look === undefined ? "asli" : (Object.keys(LOOKS) as Look[]).find((l) => l === b.look);
   const guests = b.guests ? Number(b.guests) : undefined;
@@ -46,7 +47,8 @@ export function parseEvent(body: unknown): EventInput | null {
 }
 
 /** Photo limit per event; protects the storage quota from a leaked QR. */
-export const photoLimit = (tamu: Tamu) => (tamu.guests ? tamu.guests * tamu.quota : 1000);
+// shortcut: "unlimited" still stops at 100.000 photos; raise it if a real event ever gets close.
+export const photoLimit = (tamu: Tamu) => (tamu.guests ? Math.min(tamu.guests * tamu.quota, 100_000) : 1000);
 
 export type UploadInput = { folderId: string; name: string; type: string; size: number; fileId?: string };
 const ID = /^[\w-]{5,200}$/;

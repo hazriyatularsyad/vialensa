@@ -10,6 +10,8 @@ type Capture = new (track: MediaStreamTrack) => { takePhoto(): Promise<Blob> };
 export function useCamera(live: boolean, facing: "environment" | "user", onError: (message: string) => void, look: Look = "asli") {
   const video = useRef<HTMLVideoElement>(null);
   const [ready, setReady] = useState(false);
+  // Front cameras and webcams act like a mirror; a rear camera must not, or signs come out backwards.
+  const [mirrored, setMirrored] = useState(false);
 
   useEffect(() => {
     if (!live) return;
@@ -33,12 +35,13 @@ export function useCamera(live: boolean, facing: "environment" | "user", onError
     const track = (v.srcObject as MediaStream).getVideoTracks()[0];
     const Capture = (window as unknown as { ImageCapture?: Capture }).ImageCapture;
     const photo = Capture ? await new Capture(track).takePhoto().catch(() => null) : null;
-    if (photo && look === "asli") return photo;
+    if (photo && look === "asli" && !mirrored) return photo;
     const source = photo ? await createImageBitmap(photo) : v;
     const canvas = document.createElement("canvas");
     canvas.width = photo ? source.width : v.videoWidth;
     canvas.height = photo ? source.height : v.videoHeight;
     const c = canvas.getContext("2d")!;
+    if (mirrored) c.setTransform(-1, 0, 0, 1, canvas.width, 0);
     c.drawImage(source, 0, 0);
     if (look !== "asli") {
       // Safari ignores canvas filters, so the look is applied to the pixels.
@@ -49,7 +52,13 @@ export function useCamera(live: boolean, facing: "environment" | "user", onError
     return new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.92));
   }
 
-  return { video, ready, onReady: () => setReady(true), capture };
+  function onReady() {
+    const track = (video.current!.srcObject as MediaStream).getVideoTracks()[0];
+    setMirrored(track.getSettings().facingMode !== "environment");
+    setReady(true);
+  }
+
+  return { video, ready, mirrored, onReady, capture };
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");

@@ -79,7 +79,7 @@ export default function DashboardPage() {
             {drafts.map((a) => (
               <article key={a.id} className="grid gap-2 rounded-card border border-dashed border-paper/30 p-4">
                 <h3 className="font-medium wrap-break-word">{a.name}</h3>
-                <p className="text-[13px] text-paper/70">{longDate(a.date)}. {a.guests === UNLIMITED ? "Tamu tanpa batas" : `Sampai ${guestsText(a.guests)}`}, {a.quota} foto per tamu</p>
+                <p className="text-[13px] text-paper/70">{longDate(a.date)}. {a.guests === UNLIMITED ? "Tamu tanpa batas" : `Sampai ${guestsText(a.guests)}`}, {a.quota >= UNLIMITED ? "foto tanpa batas" : `${a.quota} foto per tamu`}</p>
                 <p className="display text-[26px] lining-nums">{a.price ? rupiah(a.price) : "Harga belum tersedia"}</p>
                 <button type="button" disabled={!a.price || Boolean(paying)} onClick={() => pay(a)} className="pill pill-reverse">
                   {paying === a.id ? <><Spinner className="mr-2 size-4" />Membuka...</> : "Bayar sekarang"}

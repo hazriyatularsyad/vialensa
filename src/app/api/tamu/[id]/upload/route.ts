@@ -18,6 +18,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/tamu/[id]/u
 
     const started = await startUpload({ ...input, fileId: retry });
     const ids = retry ? used : [...used, started.fileId];
-    return Response.json(started, { headers: { "set-cookie": quotaCookie(event.id, ids) } });
+    // A browser drops a cookie over 4 KB, so without a quota only the latest ids are kept, enough for retries.
+    return Response.json(started, { headers: { "set-cookie": quotaCookie(event.id, ids.slice(-60)) } });
   });
 }

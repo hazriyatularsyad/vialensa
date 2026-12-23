@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isEmail, isSettled, parsePrices } from "../src/lib/pay.ts";
+import { isEmail, isSettled, parsePrices, priceFor } from "../src/lib/pay.ts";
 import { togglePick } from "../src/lib/pick.ts";
 import { applyLook } from "../src/lib/look.ts";
 import { isOpen, LOOKS, parseEvent, parseUpload, phase, photoLimit, shiftDay } from "../src/lib/validate.ts";
@@ -26,6 +26,9 @@ test("guest camera options and window", () => {
   assert.equal(photoLimit({ quota: 10, reveal: "nanti", guests: 150 }), 1500);
   assert.equal(photoLimit({ quota: 10, reveal: "nanti" }), 1000);
   assert.equal(parseEvent({ ...ok, quota: "999" }), null);
+  const open = parseEvent({ ...ok, guests: 10_000 })!.tamu!;
+  assert.equal(open.quota, 10_000);
+  assert.equal(photoLimit(open), 100_000);
   assert.equal(parseEvent({ ...ok, reveal: "x" }), null);
   assert.ok(isOpen("2027-01-12", Date.parse("2027-01-11T00:00:00+07:00")));
   assert.ok(isOpen("2027-01-12", Date.parse("2027-01-13T23:59:00+07:00")));
@@ -69,6 +72,14 @@ test("picking shots stops at what is left", () => {
   assert.deepEqual(togglePick([1, 2], 3, 2), [1, 2]);
   assert.deepEqual(togglePick([1, 2], 1, 2), [2]);
   assert.deepEqual(togglePick([], 1, 0), []);
+});
+
+test("the price follows the shots per guest", () => {
+  const prices = { 10: 69000, 50: 199000 };
+  assert.deepEqual([5, 10, 15, 20, 25].map((quota) => priceFor(prices, 10, quota)), [59000, 69000, 79000, 89000, 99000]);
+  assert.equal(priceFor(prices, 50, 25), 299000);
+  assert.equal(priceFor(prices, 25, 10), undefined);
+  assert.equal(priceFor({ 10000: 1099000 }, 10_000, 25), 1099000);
 });
 
 test("payment rules", () => {

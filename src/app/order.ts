@@ -22,7 +22,7 @@ export const LOOKS = {
 export const INCLUDED = [
   "Satu QR untuk semua tamu",
   "Tanpa aplikasi dan tanpa akun",
-  "Jatah 5, 10, 15, 20, atau 25 foto per tamu",
+  "Jatah 5 sampai 25 foto per tamu, atau tanpa batas di paket tanpa batas",
   "Lima pilihan kamera",
   "Kartu QR dengan nama acara, tanggal, dan latar pilihan",
   "Semua foto terkumpul di satu album online",

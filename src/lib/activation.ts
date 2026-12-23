@@ -1,6 +1,6 @@
 import { TRIAL } from "@/app/order";
 import { albumsOf, getEvent, markPaid, saveOrder } from "./store";
-import { isSettled, parsePrices } from "./pay";
+import { isSettled, parsePrices, priceFor } from "./pay";
 import { sign } from "./session";
 import type { FotoEvent } from "./validate";
 
@@ -31,7 +31,7 @@ async function midtrans(host: "app" | "api", path: string, body?: object) {
 /** A Midtrans payment page for this album. Each attempt needs its own order id. */
 export async function startPayment(event: FotoEvent, typed: string) {
   const email = typed.toLowerCase(); // "Rina@..." and "rina@..." must find the same albums at login
-  const price = prices()[event.tamu?.guests ?? 0];
+  const price = priceFor(prices(), event.tamu?.guests ?? 0, event.tamu?.quota ?? 0);
   if (price === undefined) throw new Error("Harga paket belum diatur.");
   await saveOrder(event.id, { email, price: String(price) });
   const { redirect_url } = await midtrans("app", "/snap/v1/transactions", {

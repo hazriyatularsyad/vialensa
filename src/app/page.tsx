@@ -2,13 +2,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 import { prices } from "@/lib/activation";
+import { priceFor } from "@/lib/pay";
 import { ART, Crop, Hexagon } from "./art";
 import { Demo } from "./demo";
 import { Header } from "./header";
 import { Hero } from "./hero";
 import { Looks } from "./looks";
 import { Parallax, Reveal } from "./motion";
-import { guestsText, INCLUDED, REVEALS, rupiah, TRIAL, wa } from "./order";
+import { guestsText, INCLUDED, REVEALS, rupiah, TRIAL, wa, QUOTAS } from "./order";
 import { SampleCard } from "./sample-card";
 
 const section = "gutter py-16 md:py-20 lg:py-28";
@@ -32,7 +33,8 @@ const faqs = [
 
 export default async function Page() {
   await connection(); // prices are read when asked, like on /harga
-  const cheapest = Object.entries(prices()).sort((a, b) => a[1] - b[1])[0];
+  const list = prices();
+  const cheapest = Object.keys(list).map((guests) => [guests, priceFor(list, Number(guests), QUOTAS[0])!] as const).sort((a, b) => a[1] - b[1])[0];
 
   return (
     <>
@@ -107,7 +109,7 @@ export default async function Page() {
         </section>
 
         <section id="harga" className={section}>
-          <Reveal><h2 className={`${title} max-w-[14ch]`}>Harga mengikuti jumlah tamu</h2></Reveal>
+          <Reveal><h2 className={`${title} max-w-[14ch]`}>Harga mengikuti tamu dan jepretan</h2></Reveal>
           <div className="mt-10 grid gap-5 md:mt-14 lg:grid-cols-[1fr_1.7fr]">
             <div className="grid content-between justify-items-start gap-8 rounded-card bg-bone p-6 md:p-8">
               <div className="grid gap-3">
@@ -119,7 +121,7 @@ export default async function Page() {
             <div className="notched grid justify-items-start gap-8 rounded-card bg-ink p-6 pt-10 text-paper md:p-8 md:pt-10">
               <div className="grid gap-3">
                 {cheapest && <h3 className="display text-[clamp(2.25rem,5vw,60px)] leading-[1.05] lining-nums">Mulai {rupiah(cheapest[1])}</h3>}
-                <p>{cheapest && `Untuk ${guestsText(Number(cheapest[0]))}. `}Sekali bayar untuk satu acara, tanpa langganan.</p>
+                <p>{cheapest && `Untuk ${guestsText(Number(cheapest[0]))}, ${QUOTAS[0]} foto per tamu. `}Sekali bayar untuk satu acara, tanpa langganan.</p>
               </div>
               <ul className="grid gap-x-8 gap-y-3 text-[15px] sm:grid-cols-2">
                 {INCLUDED.map((item) => <li key={item} className="grid grid-cols-[auto_1fr] items-baseline gap-3"><Hexagon filled />{item}</li>)}

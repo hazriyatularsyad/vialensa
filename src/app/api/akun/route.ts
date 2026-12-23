@@ -1,5 +1,6 @@
 import { today } from "@/app/order";
 import { ownerKey, prices } from "@/lib/activation";
+import { priceFor } from "@/lib/pay";
 import { getEvent } from "@/lib/store";
 import { eventStats, isRevealed, type GuestEvent } from "@/lib/guest";
 import { fail } from "@/lib/http";
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
           guests: event.tamu.guests!,
           quota: event.tamu.quota,
           paid,
-          price: prices()[event.tamu.guests!] ?? null,
+          price: priceFor(prices(), event.tamu.guests!, event.tamu.quota) ?? null,
           email: event.order?.email ?? "",
           key: ownerKey(event.id),
           photos: stats?.photos ?? 0,
