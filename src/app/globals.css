@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+/* Gallery look: putty wall, ink rooms, flat surfaces. No gradients, no shadows, no saturated color. */
+@theme {
+  --color-putty: #c4c3b6;
+  --color-ink: #000000;
+  --color-bone: #e7e5e4;
+  --color-chalk: #ebebeb;
+  --color-vellum: #dfdcd5;
+  --color-graphite: #595855;
+  --color-paper: #ffffff;
+  --font-sans: var(--font-inter), "Helvetica Neue", sans-serif;
+  --font-display: var(--font-playfair), serif;
+  --radius-card: 9px;
+  --radius-pill: 28.8px;
+}
+
+@layer base {
+  body { @apply bg-putty font-sans text-base text-ink antialiased; }
+  :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+
+@utility pill {
+  @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-pill bg-ink px-[17px] py-[9px] text-[15px] text-paper hover:bg-graphite active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility pill-reverse {
+  @apply bg-paper text-ink hover:bg-vellum;
+}
+@utility display {
+  @apply font-display font-medium tracking-[-0.009em] text-balance;
+}
+@utility section-title {
+  @apply display text-center text-[clamp(2.75rem,7.3vw,94px)] leading-[.95];
+}
+/* One side margin for everything that hugs the screen edges. */
+@utility gutter {
+  padding-inline: clamp(24px, 6vw, 96px);
+}
+@utility notched {
+  clip-path: polygon(32px 0, 100% 0, 100% calc(100% - 32px), calc(100% - 32px) 100%, 0 100%, 0 32px);
+}

@@ -1,0 +1,34 @@
+import { getPhoto, photoKeys, putPhoto, removePhoto } from "./queue";
+import { Refused, sendPhoto } from "./upload";
+
+let running = false;
+
+/** Sends everything waiting on this device. One bad photo never blocks the rest. */
+export async function drainQueue(on: { change: () => Promise<unknown>; error: (message: string) => void }) {
+  if (running) return;
+  running = true;
+  try {
+    let progress = true;
+    while (progress) {
+      progress = false;
+      for (const key of await photoKeys()) {
+        const photo = await getPhoto(key);
+        if (!photo || photo.draft) continue; // drafts wait until the guest picks them
+        try {
+          await sendPhoto(photo, (fileId) => putPhoto(key, { ...photo, fileId }));
+          await removePhoto(key);
+          progress = true;
+          on.error("");
+        } catch (e) {
+          // A refused guest photo would otherwise be retried forever.
+          if (e instanceof Refused) await removePhoto(key);
+          on.error((e as Error).message);
+        }
+        await on.change();
+      }
+    }
+  } finally {
+    running = false;
+    await on.change();
+  }
+}
