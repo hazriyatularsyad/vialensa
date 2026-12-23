@@ -1,4 +1,4 @@
-import { addScan } from "@/lib/drive";
+import { addScan } from "@/lib/store";
 import { TRIAL } from "@/app/order";
 import { fail } from "@/lib/http";
 import { eventStats, forgetStats, isRevealed, isTrial, quotaCookie, seated, usedIds, withGuestEvent } from "@/lib/guest";
@@ -33,7 +33,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/tamu/[id]">)
 }
 
 /** Counts one guest while the event is open. The page calls this once per device. */
-// shortcut: trusts the page to call once; the cap keeps a script from filling Drive with markers.
+// shortcut: trusts the page to call once; the cap keeps a script from filling the database with rows.
 export async function POST(request: Request, ctx: RouteContext<"/api/tamu/[id]">) {
   const { id } = await ctx.params;
   return withGuestEvent(id, async (event) => {

@@ -11,7 +11,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
 
 export type Photo = { folderId: string; name: string; blob: Blob; fileId?: string; endpoint: string; draft?: boolean };
 
-/** Sends one image straight to Drive. `onId` lets the caller remember the id so a retry cannot duplicate it. */
+/** Sends one image straight to storage. `onId` lets the caller remember the id so a retry cannot duplicate it. */
 export async function sendPhoto(p: Photo, onId?: (fileId: string) => Promise<unknown>) {
   const type = p.blob.type || "image/jpeg";
   const { fileId, url } = await api<{ fileId: string; url: string | null }>(p.endpoint, { folderId: p.folderId, name: p.name, type, size: p.blob.size, fileId: p.fileId });

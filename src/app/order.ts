@@ -25,7 +25,7 @@ export const INCLUDED = [
   "Jatah 5, 10, 15, 20, atau 25 foto per tamu",
   "Lima pilihan kamera",
   "Kartu QR dengan nama acara, tanggal, dan latar pilihan",
-  "Semua foto di satu folder Google Drive",
+  "Semua foto terkumpul di satu album online",
 ];
 
 export type Order = {

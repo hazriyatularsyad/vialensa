@@ -1,5 +1,5 @@
 import { ownerKey } from "@/lib/activation";
-import { openAlbum } from "@/lib/drive";
+import { openAlbum } from "@/lib/store";
 import { isRevealed, withGuestEvent } from "@/lib/guest";
 import { fail } from "@/lib/http";
 import { ownerCookie } from "@/lib/owner";

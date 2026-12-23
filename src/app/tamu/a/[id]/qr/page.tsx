@@ -90,10 +90,7 @@ function Editor() {
         <h1 className="font-display text-[43px] leading-[1.1] font-medium tracking-[-0.005em] text-balance wrap-break-word">{info.name}</h1>
         <div className="grid gap-3">
           {info.album ? (
-            <>
-              <Link href={`/tamu/a/${id}?album`} className={button}>Lihat foto album</Link>
-              <a href={info.album} target="_blank" rel="noopener" className="min-h-11 content-center text-center underline">Semua foto di Google Drive</a>
-            </>
+            <Link href={info.album} className={button}>Lihat foto album</Link>
           ) : (
             <>
               <p>Album belum dibuka. Buka saat kamu siap melihat fotonya.</p>

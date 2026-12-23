@@ -8,5 +8,5 @@ export const parsePrices = (text = ""): Record<number, number> =>
 export const isSettled = (s: { transaction_status?: string; fraud_status?: string; gross_amount?: string }, price: number) =>
   (s.transaction_status === "settlement" || (s.transaction_status === "capture" && s.fraud_status === "accept")) && Number(s.gross_amount) === price;
 
-// 100 keeps it inside Drive's 124 byte limit for a private property.
+// 100 keeps it inside a sensible address length.
 export const isEmail = (v: unknown): v is string => typeof v === "string" && v.length <= 100 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);

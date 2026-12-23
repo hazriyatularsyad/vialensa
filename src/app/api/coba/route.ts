@@ -1,6 +1,6 @@
 import { TRIAL, today } from "@/app/order";
 import { hasTrial, startTrial } from "@/lib/activation";
-import { createEvent } from "@/lib/drive";
+import { createEvent } from "@/lib/store";
 import { fail } from "@/lib/http";
 import { ownerCookie } from "@/lib/owner";
 import { isEmail } from "@/lib/pay";

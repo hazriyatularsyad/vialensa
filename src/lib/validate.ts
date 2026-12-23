@@ -45,7 +45,7 @@ export function parseEvent(body: unknown): EventInput | null {
   return { name, date, vendor, type, tamu: { quota, reveal: b.reveal, look, ...(guests && { guests }) } };
 }
 
-/** Photo limit per event; protects the Drive quota from a leaked QR. */
+/** Photo limit per event; protects the storage quota from a leaked QR. */
 export const photoLimit = (tamu: Tamu) => (tamu.guests ? tamu.guests * tamu.quota : 1000);
 
 export type UploadInput = { folderId: string; name: string; type: string; size: number; fileId?: string };

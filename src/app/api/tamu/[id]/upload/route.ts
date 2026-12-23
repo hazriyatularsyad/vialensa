@@ -1,4 +1,4 @@
-import { countFiles, startUpload } from "@/lib/drive";
+import { countFiles, startUpload } from "@/lib/store";
 import { isTrial, quotaCookie, seated, usedIds, withGuestEvent } from "@/lib/guest";
 import { fail } from "@/lib/http";
 import { isOpen, parseUpload, photoLimit } from "@/lib/validate";
@@ -16,8 +16,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/tamu/[id]/u
     if (!retry && used.length >= event.tamu.quota) return fail(403, "Jatah fotomu sudah habis.");
     if (!retry && (await countFiles(event.guestFolder)) >= photoLimit(event.tamu)) return fail(403, "Album sudah penuh.");
 
-    const origin = request.headers.get("origin") ?? new URL(request.url).origin;
-    const started = await startUpload({ ...input, fileId: retry }, origin);
+    const started = await startUpload({ ...input, fileId: retry });
     const ids = retry ? used : [...used, started.fileId];
     return Response.json(started, { headers: { "set-cookie": quotaCookie(event.id, ids) } });
   });

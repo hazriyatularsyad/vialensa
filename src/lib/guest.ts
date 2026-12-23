@@ -1,5 +1,5 @@
 import { TRIAL } from "@/app/order";
-import { countFiles, getEvent, latestPhoto } from "./drive";
+import { countFiles, countScans, getEvent, latestPhoto } from "./store";
 import { fail } from "./http";
 import { same, sign } from "./session";
 import type { FotoEvent, Tamu } from "./validate";
@@ -29,11 +29,11 @@ export const isTrial = (event: GuestEvent) => event.tamu.guests === TRIAL.guests
 type Stats = { scans: number; photos: number; latest: Awaited<ReturnType<typeof latestPhoto>> };
 const cache = new Map<string, { until: number; stats: Promise<Stats> }>();
 
-/** Shared for ten seconds, so a room full of open pages does not list Drive once per phone. */
+/** Shared for ten seconds, so a room full of open pages does not list the photos once per phone. */
 export function eventStats(event: GuestEvent) {
   const hit = cache.get(event.id);
   if (hit && hit.until > Date.now()) return hit.stats;
-  const stats = Promise.all([event.scanFolder ? countFiles(event.scanFolder) : 0, countFiles(event.guestFolder), latestPhoto(event.guestFolder)])
+  const stats = Promise.all([event.scanFolder ? countScans(event.scanFolder) : 0, countFiles(event.guestFolder), latestPhoto(event.guestFolder)])
     .then(([scans, photos, latest]) => ({ scans, photos, latest }));
   cache.set(event.id, { until: Date.now() + 10_000, stats });
   stats.catch(() => cache.delete(event.id));

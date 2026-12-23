@@ -1,6 +1,6 @@
 import { today } from "@/app/order";
 import { ownerKey, prices } from "@/lib/activation";
-import { getEvent } from "@/lib/drive";
+import { getEvent } from "@/lib/store";
 import { eventStats, isRevealed, type GuestEvent } from "@/lib/guest";
 import { fail } from "@/lib/http";
 import { clearOwnerCookie, ownedIds } from "@/lib/owner";
@@ -8,7 +8,7 @@ import { clearOwnerCookie, ownedIds } from "@/lib/owner";
 /** The albums this browser owns, paid and not. */
 export async function GET(request: Request) {
   try {
-    // shortcut: asks Drive once per album on every call; store a summary if owners get many albums.
+    // shortcut: asks the database once per album on every call; store a summary if owners get many albums.
     const events = await Promise.all(ownedIds(request).map(getEvent));
     const albums = await Promise.all(
       // An unpaid order whose date has passed can no longer be bought, so it is not listed.

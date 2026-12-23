@@ -1,6 +1,6 @@
 import { today } from "@/app/order";
 import { startPayment } from "@/lib/activation";
-import { getEvent } from "@/lib/drive";
+import { getEvent } from "@/lib/store";
 import { fail } from "@/lib/http";
 import { ownedIds } from "@/lib/owner";
 import { isEmail } from "@/lib/pay";

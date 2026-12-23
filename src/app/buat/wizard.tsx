@@ -145,7 +145,7 @@ const included = (order: Order): [string, string][] => [
   [order.guests === UNLIMITED ? "Kamera tamu tanpa batas" : `${order.guests} kamera tamu`, `${order.quota} foto per tamu`],
   ["QR dan link album", "Tanpa unduh aplikasi"],
   ["Waktu buka foto", REVEALS[order.reveal][0]],
-  ["Galeri acaramu", "Di Google Drive"],
+  ["Galeri acaramu", "Online, hanya untukmu"],
 ];
 
 function Checkout({ order, heading }: { order: Order; heading: React.RefObject<HTMLHeadingElement | null> }) {

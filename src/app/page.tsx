@@ -59,7 +59,7 @@ export default async function Page() {
             <Step title="Tamu scan, lalu memotret" text="Kamera terbuka di browser HP. Tamu memilih sendiri foto mana yang diunggah." className="md:mt-16" delay={0.12}>
               <Image src="/contoh/kamera.jpg" alt="Kamera tamu di layar HP" width={780} height={1560} sizes="(min-width: 768px) 28vw, 40vw" className="h-auto w-full rounded-card" />
             </Step>
-            <Step title="Kamu buka albumnya" text="Semua foto tamu ada di dashboard, dan tersimpan di folder Google Drive acaramu." className="md:mt-32" delay={0.24}>
+            <Step title="Kamu buka albumnya" text="Semua foto tamu terkumpul di satu album yang bisa kamu buka dari dashboard." className="md:mt-32" delay={0.24}>
               <Image src="/contoh/album.jpg" alt="Album pemilik acara: jumlah foto, jumlah tamu, dan semua foto tamu" width={780} height={1560} sizes="(min-width: 768px) 28vw, 40vw" className="h-auto w-full rounded-card" />
             </Step>
           </ol>

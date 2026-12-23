@@ -1,6 +1,6 @@
 import type { Photo } from "./upload";
 
-// Photos stay here until Drive confirms them, so a closed tab or dead signal loses nothing.
+// Photos stay here until the server confirms them, so a closed tab or dead signal loses nothing.
 function run<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => IDBRequest<T>) {
   return new Promise<T>((resolve, reject) => {
     const open = indexedDB.open("ranah-foto", 1);
