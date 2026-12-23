@@ -13,10 +13,12 @@ export async function drainQueue(on: { change: () => Promise<unknown>; error: (m
       progress = false;
       for (const key of await photoKeys()) {
         const photo = await getPhoto(key);
-        if (!photo || photo.draft) continue; // drafts wait until the guest picks them
+        if (!photo || photo.draft || photo.sent) continue; // drafts wait until the guest picks them
         try {
           await sendPhoto(photo, (fileId) => putPhoto(key, { ...photo, fileId }));
-          await removePhoto(key);
+          // Kept on the device, so the guest can still save it to their gallery.
+          // shortcut: sent photos are never pruned; add a limit if guests with no quota fill their phones.
+          await putPhoto(key, { ...(await getPhoto(key))!, sent: true });
           progress = true;
           on.error("");
         } catch (e) {

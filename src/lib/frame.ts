@@ -5,10 +5,11 @@ export const FRAMES = { polos: "Polos", polaroid: "Polaroid", strip: "Photobooth
 export type Frame = keyof typeof FRAMES;
 export const STRIP_SHOTS = 3;
 
-/** One set of numbers for the saved picture and the live preview. A strip crops every shot to 4:3. */
+/** One set of numbers for the saved picture and the live preview. A strip crops every shot to 4:3,
+ * a polaroid crops anything taller than 3:4, or a phone's 9:16 print would be a thin sliver on screen. */
 export function frameLayout(frame: "polaroid" | "strip", count: number, videoW: number, videoH: number) {
   const w = frame === "strip" ? 1080 : Math.min(videoW, 1600);
-  const h = frame === "strip" ? 810 : Math.round((w * videoH) / videoW);
+  const h = frame === "strip" ? 810 : Math.round(Math.min((w * videoH) / videoW, (w * 4) / 3));
   const pad = Math.round(w * 0.072), gap = Math.round(w * 0.045), bottom = Math.round(w * 0.34);
   return { width: w + 2 * pad, height: pad + count * h + (count - 1) * gap + bottom, w, h, pad, gap, bottom };
 }

@@ -9,7 +9,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
-export type Photo = { folderId: string; name: string; blob: Blob; fileId?: string; endpoint: string; draft?: boolean };
+export type Photo = { folderId: string; name: string; blob: Blob; fileId?: string; endpoint: string; draft?: boolean; sent?: boolean };
 
 /** Sends one image straight to storage. `onId` lets the caller remember the id so a retry cannot duplicate it. */
 export async function sendPhoto(p: Photo, onId?: (fileId: string) => Promise<unknown>) {

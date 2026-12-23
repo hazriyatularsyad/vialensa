@@ -7,6 +7,7 @@ test("a polaroid keeps the shape of the shot, with a wider bottom border", () =>
   assert.equal(at.w, 1600);
   assert.equal(at.h, 2133);
   assert.ok(at.height - at.pad - at.h === at.bottom && at.bottom > at.pad * 3);
+  assert.equal(frameLayout("polaroid", 1, 1080, 1920).h, 1440); // a 9:16 phone shot is cropped to 3:4
 });
 
 test("a strip grows by one slot and one gap per shot", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, Images, QrCode, SwitchCamera, Trash2, Upload, X } from "lucide-react";
+import { ArrowRight, Check, Download, Frame as FrameIcon, Images, Palette, QrCode, SwitchCamera, Trash2, Upload, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -81,6 +81,7 @@ function Camera() {
   const [chosen, setLook] = useState<Look>();
   const [facing, setFacing] = useState<"environment" | "user">("environment");
   const [drafts, setDrafts] = useState<Shot[]>([]);
+  const [shots, setShots] = useState<File[]>([]); // every photo of this album still on the phone, sent or not
   const [picked, setPicked] = useState<IDBValidKey[]>([]);
   const [used, setUsed] = useState(0);
   const [pending, setPending] = useState(0);
@@ -90,6 +91,7 @@ function Camera() {
   const [blocked, setBlocked] = useState("");
   const [busy, setBusy] = useState(false);
   const [frame, setFrame] = useState<Frame>("polos");
+  const [choosing, setChoosing] = useState<"filter" | "bingkai">("filter");
   const [size, setSize] = useState({ w: 3, h: 4 });
   const [countdown, setCountdown] = useState<{ shot: number; seconds: number } | null>(null);
   const sheet = useRef<HTMLDialogElement>(null);
@@ -105,7 +107,8 @@ function Camera() {
     const all = await Promise.all((await photoKeys()).map(async (key) => ({ key, photo: await getPhoto(key) })));
     const mine = all.filter(({ photo }) => photo?.endpoint === endpoint);
     setDrafts(mine.filter(({ photo }) => photo!.draft).map(({ key, photo }) => ({ key, blob: photo!.blob })));
-    const sending = mine.filter(({ photo }) => !photo!.draft);
+    setShots(mine.map(({ photo }) => new File([photo!.blob], photo!.name, { type: photo!.blob.type })));
+    const sending = mine.filter(({ photo }) => !photo!.draft && !photo!.sent);
     setPending(sending.length);
     return sending;
   }, [endpoint]);
@@ -209,6 +212,20 @@ function Camera() {
     setBusy(false);
   }
 
+  // A web page cannot write to the gallery by itself. iPhone saves through the share sheet
+  // ("Simpan Gambar"); elsewhere a download shows up in the gallery.
+  function saveAll() {
+    const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
+    if (apple && navigator.canShare?.({ files: shots })) return void navigator.share({ files: shots }).catch(() => {}); // closing the sheet is not an error
+    for (const file of shots) {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(file);
+      link.download = file.name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    }
+  }
+
   async function remove(key: IDBValidKey) {
     if (!confirm("Hapus jepretan ini?")) return;
     await removePhoto(key);
@@ -236,17 +253,20 @@ function Camera() {
 
   return (
     <>
-      <header className="flex items-start justify-between gap-4 px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
+      <header className="absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-4 bg-linear-to-b from-black/70 to-transparent px-4 pt-[max(.75rem,env(safe-area-inset-top))] pb-6 [text-shadow:0_1px_4px_rgba(0,0,0,.8)]">
         <div className="min-w-0">
-          <h1 className="truncate font-display text-[26px] leading-tight">{info.name}</h1>
+          <h1 className="truncate font-display text-[22px] leading-tight">{info.name}</h1>
           <p className="text-[13px]">{info.scans.toLocaleString("id-ID")} tamu · {info.photos.toLocaleString("id-ID")} foto</p>
         </div>
-        <button type="button" aria-label="Balik kamera" disabled={busy} onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-white/15">
+        <button type="button" aria-label="Balik kamera" disabled={busy} onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-black/45">
           <SwitchCamera className="size-5" aria-hidden />
         </button>
       </header>
 
-      <div className="relative grid min-h-0 flex-1 place-items-center [container-type:size]">
+      {/* The camera takes the whole screen; the name and the controls lie on top of it. */}
+      <div className="relative min-h-0 flex-1">
+        {/* A framed print has to stay clear of both, so only it is inset. */}
+        <div className={`absolute inset-0 grid place-items-center [container-type:size] ${at ? "pt-[calc(env(safe-area-inset-top)+68px)] pb-[calc(env(safe-area-inset-bottom)+152px)]" : ""}`}>
         {/* The video keeps its place in the tree whatever the frame, or it would lose its stream. */}
         <div
           className={at ? "relative" : "absolute inset-0"}
@@ -264,6 +284,7 @@ function Camera() {
             className={`${at ? "absolute object-cover" : "size-full object-contain"} ${mirrored ? "-scale-x-100" : ""}`}
           />
           {at && frame !== "polos" && <FrameArt kind={frame} videoW={size.w} videoH={size.h} type={info.type} title={info.name} date={longDate(info.date)} />}
+        </div>
         </div>
         {countdown && (
           <p role="status" className="pointer-events-none absolute inset-0 grid place-content-center text-center [text-shadow:0_1px_8px_rgba(0,0,0,.8)]">
@@ -294,26 +315,26 @@ function Camera() {
             )}
           </div>
         )}
-        {ready && error && <p role="alert" className="absolute inset-x-4 top-2 rounded-[9px] bg-black/80 px-3 py-2 text-center text-sm">{error}</p>}
+        {ready && error && <p role="alert" className="absolute inset-x-4 top-[calc(env(safe-area-inset-top)+76px)] z-20 rounded-[9px] bg-black/80 px-3 py-2 text-center text-sm">{error}</p>}
       </div>
 
-      <div className="grid gap-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div role="radiogroup" aria-label="Bingkai" className="flex justify-center-safe gap-2 overflow-x-auto px-4">
-          {(Object.keys(FRAMES) as Frame[]).map((key) => (
-            <button key={key} type="button" role="radio" aria-checked={frame === key} disabled={busy} onClick={() => setFrame(key)} className="min-h-11 shrink-0 cursor-pointer rounded-full border border-white/30 px-3.5 text-sm disabled:cursor-not-allowed aria-checked:border-white aria-checked:bg-white aria-checked:text-black">
-              {FRAMES[key]}
-            </button>
-          ))}
-        </div>
-        <div role="radiogroup" aria-label="Filter" className="flex justify-center-safe gap-2 overflow-x-auto px-4">
-          {(Object.keys(LOOKS) as Look[]).map((key) => (
-            <button key={key} type="button" role="radio" aria-checked={look === key} disabled={busy} onClick={() => setLook(key)} className="min-h-11 shrink-0 cursor-pointer rounded-full px-3.5 text-sm aria-checked:bg-white aria-checked:text-black">
-              {LOOKS[key].label}
-            </button>
-          ))}
+      <div className="absolute inset-x-0 bottom-0 z-10 grid grid-cols-1 gap-2 bg-linear-to-t from-black/80 via-black/55 to-transparent pt-6 pb-[max(.75rem,env(safe-area-inset-bottom))] [text-shadow:0_1px_4px_rgba(0,0,0,.8)]">
+        {/* One row for both choices, so the picture keeps its height. */}
+        <div className="flex items-center gap-2 pl-4">
+          <button type="button" disabled={busy} onClick={() => setChoosing((c) => (c === "filter" ? "bingkai" : "filter"))} className="flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-white/50 bg-black/45 px-3 text-sm disabled:cursor-not-allowed">
+            {choosing === "filter" ? <FrameIcon className="size-4" aria-hidden /> : <Palette className="size-4" aria-hidden />}
+            {choosing === "filter" ? "Bingkai" : "Filter"}
+          </button>
+          <div role="radiogroup" aria-label={choosing === "filter" ? "Filter" : "Bingkai"} className="flex min-w-0 flex-1 gap-1 overflow-x-auto pr-4">
+            {(choosing === "filter" ? Object.entries(LOOKS).map(([key, l]) => [key, l.label]) : Object.entries(FRAMES)).map(([key, label]) => (
+              <button key={key} type="button" role="radio" aria-checked={(choosing === "filter" ? look : frame) === key} disabled={busy} onClick={() => (choosing === "filter" ? setLook(key as Look) : setFrame(key as Frame))} className="min-h-11 shrink-0 cursor-pointer rounded-full px-3.5 text-sm aria-checked:bg-white aria-checked:text-black aria-checked:[text-shadow:none]">
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="grid grid-cols-3 items-center justify-items-center px-5">
-          <button type="button" onClick={() => tray.current?.showModal()} aria-label={`Lihat jepretan, ${drafts.length} belum diunggah`} disabled={busy} className="relative grid size-14 cursor-pointer place-items-center rounded-[9px] bg-white/15">
+          <button type="button" onClick={() => tray.current?.showModal()} aria-label={`Lihat jepretan, ${drafts.length} belum diunggah`} disabled={busy} className="relative grid size-14 cursor-pointer place-items-center rounded-[9px] bg-black/45">
             {drafts.length ? <Thumb blob={drafts[drafts.length - 1].blob} className="absolute inset-0 size-full rounded-[9px] object-cover" /> : <Images className="size-6" aria-hidden />}
             {drafts.length > 0 && <span className="absolute -top-2 -right-2 grid min-w-6 place-items-center rounded-full bg-white px-1.5 text-[13px] font-medium text-black">{drafts.length}</span>}
           </button>
@@ -322,7 +343,7 @@ function Camera() {
           </button>
           <p className="text-center text-[13px]">Sisa unggah<br /><b className="text-lg font-medium">{unlimited ? "∞" : left}</b></p>
         </div>
-        <p aria-live="polite" className="flex min-h-4 items-center justify-center gap-2 px-5 text-center text-xs">{sending && <Spinner className="size-3" />}{sending}</p>
+        <p aria-live="polite" className="flex items-center justify-center gap-2 px-5 text-center text-xs empty:hidden">{sending && <Spinner className="size-3" />}{sending}</p>
       </div>
 
       <dialog ref={tray} onClose={() => (wantsAlbum ? router.push("/dashboard") : setAtAlbum(false))} aria-label="Album acara" className="m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto bg-[#151413] text-white">
@@ -410,13 +431,19 @@ function Camera() {
             )}
           </div>
 
-          {(info.owner || drafts.length > 0) && (
+          {(info.owner || shots.length > 0) && (
             <div className="sticky bottom-0 mt-auto bg-[#151413] px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-              <div className="mx-auto flex max-w-md gap-3">
+              <div className="mx-auto flex max-w-md flex-wrap gap-3">
                 {drafts.length > 0 && (
                   <button type="button" className={`${button} gap-2 border border-white/25`} disabled={busy || ticked.length === 0} onClick={upload}>
                     {busy ? <Spinner className="size-5" /> : <Upload className="size-5" aria-hidden />}
                     {ticked.length ? `Unggah ${ticked.length}` : "Unggah"}
+                  </button>
+                )}
+                {shots.length > 0 && (
+                  <button type="button" className={`${button} flex-1 gap-2 border border-white/25`} onClick={saveAll}>
+                    <Download className="size-5" aria-hidden />
+                    Simpan {shots.length} ke galeri
                   </button>
                 )}
                 {info.owner && (
