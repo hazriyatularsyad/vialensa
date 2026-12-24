@@ -15,7 +15,7 @@ export const MAX_GUESTS = 10_000; // the "Tanpa batas" package (UNLIMITED in src
 export type Tamu = { quota: number; reveal: "langsung" | "nanti"; look?: Look; guests?: number };
 /** `paid: false` marks a public order that is not paid yet; albums made without payment have no such field. */
 export type EventInput = { name: string; date: string; vendor: string; type: EventType; tamu?: Tamu; paid?: boolean; greeting?: string };
-export type FotoEvent = EventInput & { id: string; url: string; guestFolder?: string; scanFolder?: string; opened?: boolean; order?: { email?: string; price?: string; mailed?: string } };
+export type FotoEvent = EventInput & { id: string; url: string; guestFolder?: string; scanFolder?: string; opened?: boolean; payIds?: string[]; manual?: { at: string; note: string }; order?: { email?: string; price?: string; mailed?: string } };
 
 /** Guest upload window in WIB: from the day before the event until the end of the day after. */
 export function phase(date: string, now = Date.now()) {

@@ -20,8 +20,8 @@ createServer(async (req, res) => {
   // Supabase: two tables and one private bucket.
   const table = url.pathname.match(/^\/rest\/v1\/vialensa_(albums|scans)$/)?.[1];
   if (table) {
-    const rows = tables[table].filter((r) => [...url.searchParams].every(([k, v]) => !v.startsWith("eq.") || String(r[k]) === v.slice(3)));
-    if (req.method === "POST") { const row = { id: table === "albums" ? randomUUID() : ++n, email: null, price: null, mailed: null, ...JSON.parse(body) }; tables[table].push(row); return send(201, [row]); }
+    const rows = tables[table].filter((r) => [...url.searchParams].every(([k, v]) => !v.startsWith("eq.") || String(k === "data->>paid" ? r.data.paid : r[k]) === v.slice(3)));
+    if (req.method === "POST") { const row = { id: table === "albums" ? randomUUID() : ++n, created_at: new Date().toISOString(), email: null, price: null, mailed: null, ...JSON.parse(body) }; tables[table].push(row); return send(201, [row]); }
     if (req.method === "PATCH") { rows.forEach((r) => Object.assign(r, JSON.parse(body))); return send(204); }
     if (req.method === "HEAD") return send(200, null, { "content-range": `0-0/${rows.length}` });
     return send(200, [...rows].reverse());

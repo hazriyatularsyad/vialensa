@@ -43,3 +43,18 @@ export async function getPhoto(key: IDBValidKey) {
 }
 export const removePhoto = (key: IDBValidKey) => run("readwrite", (s) => s.delete(key));
 export const photoKeys = () => run("readonly", (s) => s.getAllKeys());
+
+// A sent photo never changes again, so once seen its picture is left on disk until someone saves it.
+const sent = new Set<IDBValidKey>();
+
+/** Everything not yet in the album: drafts and photos on their way. */
+export async function unsentPhotos() {
+  const found: { key: IDBValidKey; photo: Photo }[] = [];
+  for (const key of await photoKeys()) {
+    if (sent.has(key)) continue;
+    const photo = await getPhoto(key);
+    if (photo?.sent) sent.add(key);
+    else if (photo) found.push({ key, photo });
+  }
+  return found;
+}

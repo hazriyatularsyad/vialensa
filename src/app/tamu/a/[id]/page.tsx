@@ -11,7 +11,7 @@ import { FRAMES, frameLayout, framePhotos, frameSlots, STRIP_SHOTS, type Frame }
 import { frameFonts, paintFrame } from "@/lib/frame-art";
 import { lookFilter } from "@/lib/look";
 import { togglePick } from "@/lib/pick";
-import { addPhoto, getPhoto, photoKeys, putPhoto, removePhoto } from "@/lib/queue";
+import { addPhoto, getPhoto, photoKeys, putPhoto, removePhoto, unsentPhotos } from "@/lib/queue";
 import { api, toJpeg } from "@/lib/upload";
 import { zip } from "@/lib/zip";
 import { LOOKS, MAX_GUESTS, phase, shiftDay, SHOWN, type Look } from "@/lib/validate";
@@ -93,7 +93,8 @@ function Camera() {
   const [chosen, setLook] = useState<Look>();
   const [facing, setFacing] = useState<"environment" | "user">("environment");
   const [drafts, setDrafts] = useState<Shot[]>([]);
-  const [shots, setShots] = useState<File[]>([]); // every photo of this album still on the phone, sent or not
+  const [shots, setShots] = useState<File[]>([]); // every photo of this album on the phone, read only when it can be saved
+  const [trayOpen, setTrayOpen] = useState(false);
   const [picked, setPicked] = useState<IDBValidKey[]>([]);
   const [used, setUsed] = useState(0);
   const [pending, setPending] = useState(0);
@@ -117,17 +118,15 @@ function Camera() {
   const endpoint = `/api/tamu/${id}/upload`;
 
   const refresh = useCallback(async () => {
-    const all = await Promise.all((await photoKeys()).map(async (key) => ({ key, photo: await getPhoto(key) })));
-    const mine = all.filter(({ photo }) => photo?.endpoint === endpoint);
-    setDrafts(mine.filter(({ photo }) => photo!.draft).map(({ key, photo }) => ({ key, blob: photo!.blob })));
-    setShots(mine.map(({ photo }) => new File([photo!.blob], photo!.name, { type: photo!.blob.type })));
-    const sending = mine.filter(({ photo }) => !photo!.draft && !photo!.sent);
+    const mine = (await unsentPhotos()).filter(({ photo }) => photo.endpoint === endpoint);
+    setDrafts(mine.filter(({ photo }) => photo.draft).map(({ key, photo }) => ({ key, blob: photo.blob })));
+    const sending = mine.filter(({ photo }) => !photo.draft);
     setPending(sending.length);
     return sending;
   }, [endpoint]);
   const sync = useCallback(async (data: Info) => {
     // Photos still waiting have not reached the server's count yet.
-    const waiting = (await refresh()).filter(({ photo }) => !photo!.fileId).length;
+    const waiting = (await refresh()).filter(({ photo }) => !photo.fileId).length;
     setInfo(data);
     setUsed(data.used + waiting);
   }, [refresh]);
@@ -147,12 +146,13 @@ function Camera() {
     return () => clearInterval(timer);
   }, [id]);
 
+  // The retry timer runs only while something is on its way, so an idle camera reads nothing from storage.
   useEffect(() => {
     drain();
-    const timer = setInterval(drain, 10_000);
+    const timer = pending ? setInterval(drain, 10_000) : undefined;
     window.addEventListener("online", drain);
     return () => { clearInterval(timer); window.removeEventListener("online", drain); };
-  }, [drain]);
+  }, [drain, pending]);
 
   const look = chosen ?? info?.look ?? "asli";
   const { video, ready, mirrored, onReady, capture } = useCamera(Boolean(info?.open && !info.full && !atAlbum), facing, setBlocked, look);
@@ -160,10 +160,24 @@ function Camera() {
   const unlimited = Boolean(info && info.quota >= MAX_GUESTS);
   const ticked = picked.filter((key) => drafts.some((d) => d.key === key));
 
+  const openTray = useCallback(() => {
+    setTrayOpen(true);
+    tray.current?.showModal();
+  }, []);
   const loaded = Boolean(info);
   useEffect(() => {
-    if (loaded && wantsAlbum && !tray.current?.open) tray.current?.showModal();
-  }, [loaded, wantsAlbum]);
+    if (loaded && wantsAlbum && !tray.current?.open) openTray();
+  }, [loaded, wantsAlbum, openTray]);
+
+  // Read ahead of the tap: iPhone only opens the share sheet straight from one.
+  const shut = Boolean(info && (!info.open || info.full) && !info.owner);
+  useEffect(() => {
+    if (!trayOpen && !shut) return;
+    (async () => {
+      const all = await Promise.all((await photoKeys()).map(getPhoto));
+      setShots(all.filter((p) => p?.endpoint === endpoint).map((p) => new File([p!.blob], p!.name, { type: p!.blob.type })));
+    })().catch(() => setError("Foto di HP ini tidak bisa dibaca."));
+  }, [trayOpen, shut, drafts, endpoint]);
 
   // The owner sees every guest photo here; the list is read again when the count moves.
   const owner = Boolean(info?.owner);
@@ -281,7 +295,7 @@ function Camera() {
   const closed = phase(info.date) === "before"
     ? `Belum mulai. Buka lagi halaman ini mulai ${longDate(shiftDay(info.date, -1))}.`
     : `Album ini berhenti menerima foto setelah ${longDate(shiftDay(info.date, 1))}.`;
-  if ((!info.open || info.full) && !info.owner) {
+  if (shut) {
     return (
       <div className="m-auto grid justify-items-center gap-3 px-8 text-center">
         <h1 className="font-display text-[43px] leading-[1.1] wrap-break-word">{info.name}</h1>
@@ -384,7 +398,7 @@ function Camera() {
           </div>
         </div>
         <div className="grid grid-cols-3 items-center justify-items-center px-5">
-          <button type="button" onClick={() => tray.current?.showModal()} aria-label={`Lihat jepretan, ${drafts.length} belum diunggah`} disabled={busy} className="relative grid size-14 cursor-pointer place-items-center rounded-[9px] bg-black/45">
+          <button type="button" onClick={openTray} aria-label={`Lihat jepretan, ${drafts.length} belum diunggah`} disabled={busy} className="relative grid size-14 cursor-pointer place-items-center rounded-[9px] bg-black/45">
             {drafts.length ? <Thumb blob={drafts[drafts.length - 1].blob} className="absolute inset-0 size-full rounded-[9px] object-cover" /> : <Images className="size-6" aria-hidden />}
             {drafts.length > 0 && <span className="absolute -top-2 -right-2 grid min-w-6 place-items-center rounded-full bg-white px-1.5 text-[13px] font-medium text-black">{drafts.length}</span>}
           </button>
@@ -396,7 +410,7 @@ function Camera() {
         <p aria-live="polite" className="flex items-center justify-center gap-2 px-5 text-center text-xs empty:hidden">{sending && <Spinner className="size-3" />}{sending}</p>
       </div>
 
-      <dialog ref={tray} onClose={() => (wantsAlbum ? router.push("/dashboard") : setAtAlbum(false))} aria-label="Album acara" className="m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto bg-[#151413] text-white">
+      <dialog ref={tray} onClose={() => { setTrayOpen(false); setShots([]); if (wantsAlbum) router.push("/dashboard"); else setAtAlbum(false); }} aria-label="Album acara" className="m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto bg-[#151413] text-white">
         <div className="flex min-h-full flex-col">
           <header className="relative grid min-h-[46svh] content-end">
             {/* eslint-disable-next-line @next/next/no-img-element -- already sized */}

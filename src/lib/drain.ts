@@ -1,4 +1,4 @@
-import { getPhoto, photoKeys, putPhoto } from "./queue.ts";
+import { getPhoto, putPhoto, unsentPhotos } from "./queue.ts";
 import { Refused, sendPhoto } from "./upload.ts";
 
 let running = false;
@@ -11,9 +11,8 @@ export async function drainQueue(on: { change: () => Promise<unknown>; error: (m
     let progress = true;
     while (progress) {
       progress = false;
-      for (const key of await photoKeys()) {
-        const photo = await getPhoto(key);
-        if (!photo || photo.draft || photo.sent) continue; // drafts wait until the guest picks them
+      for (const { key, photo } of await unsentPhotos()) {
+        if (photo.draft) continue; // drafts wait until the guest picks them
         try {
           await sendPhoto(photo, (fileId) => putPhoto(key, { ...photo, fileId }));
           // Kept on the device, so the guest can still save it to their gallery.

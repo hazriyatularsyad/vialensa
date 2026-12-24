@@ -1,5 +1,5 @@
 import { TRIAL } from "@/app/order";
-import { albumsOf, getEvent, markPaid, saveOrder } from "./store";
+import { albumsOf, getEvent, markPaid, saveOrder, savePayId } from "./store";
 import { isSettled, parsePrices, priceFor } from "./pay";
 import { sign } from "./session";
 import type { FotoEvent } from "./validate";
@@ -34,8 +34,10 @@ export async function startPayment(event: FotoEvent, typed: string) {
   const price = priceFor(prices(), event.tamu?.guests ?? 0, event.tamu?.quota ?? 0);
   if (price === undefined) throw new Error("Harga paket belum diatur.");
   await saveOrder(event.id, { email, price: String(price) });
+  const orderId = `${event.id}.${Date.now().toString(36)}`;
+  await savePayId(event, orderId);
   const { redirect_url } = await midtrans("app", "/snap/v1/transactions", {
-    transaction_details: { order_id: `${event.id}.${Date.now().toString(36)}`, gross_amount: price },
+    transaction_details: { order_id: orderId, gross_amount: price },
     customer_details: { email },
     callbacks: { finish: `${appUrl()}/tamu/a/${event.id}/bayar` },
   });
@@ -55,7 +57,7 @@ async function sendOwnerEmail(event: FotoEvent) {
   await sendMail(
     event.order!.email!,
     `Album "${event.name}" sudah aktif`,
-    `${event.order!.price === "0" ? "" : "Pembayaran diterima. "}Album "${event.name}" sudah aktif.\n\nBuka link ini untuk melihat foto album dan membuat QR untuk tamu:\n${ownerLink(event.id)}\n\nSimpan email ini. Jangan bagikan link di atas ke tamu, cukup bagikan QR-nya.`,
+    `${event.order!.price === "0" || event.manual ? "" : "Pembayaran diterima. "}Album "${event.name}" sudah aktif.\n\nBuka link ini untuk melihat foto album dan membuat QR untuk tamu:\n${ownerLink(event.id)}\n\nSimpan email ini. Jangan bagikan link di atas ke tamu, cukup bagikan QR-nya.`,
   );
   await saveOrder(event.id, { mailed: "1" });
 }
@@ -109,4 +111,28 @@ export function confirmPayment(orderId: string, resend = false) {
   })().finally(() => running.delete(orderId));
   running.set(orderId, run);
   return run;
+}
+
+/** For the admin: the latest attempts, since a buyer may open several payment pages and pay on an older one. */
+export async function checkPayment(event: FotoEvent) {
+  let failed: unknown;
+  for (const payId of [...(event.payIds ?? [])].reverse()) {
+    try {
+      const result = await confirmPayment(payId);
+      if (result.paid) return result;
+    } catch (e) {
+      // Midtrans does not know an attempt whose payment page was never used.
+      if ((e as Error).message !== "Midtrans error 404") failed = e;
+    }
+  }
+  if (failed) throw failed;
+  return { paid: false, sent: false };
+}
+
+/** The admin vouches for the payment. The reason stays with the order. */
+export async function activateByHand(event: FotoEvent, note: string) {
+  const manual = { at: new Date().toISOString(), note };
+  await markPaid(event, manual);
+  const sent = Boolean(event.order?.email) && (await sendOwnerEmail({ ...event, manual }).then(() => true, (e) => { console.error(e); return false; }));
+  return { paid: true, sent };
 }

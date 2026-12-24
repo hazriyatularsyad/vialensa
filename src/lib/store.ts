@@ -26,7 +26,7 @@ async function send(path: string, init?: RequestInit) {
   return res;
 }
 
-type Row = { id: string; data: EventInput & { opened?: boolean }; email: string | null; price: string | null; mailed: string | null };
+type Row = { id: string; created_at: string; data: EventInput & Pick<FotoEvent, "opened" | "payIds" | "manual">; email: string | null; price: string | null; mailed: string | null };
 
 const albums = "/rest/v1/vialensa_albums";
 const patch = (id: string, body: object) => send(`${albums}?id=eq.${id}`, { method: "PATCH", body: JSON.stringify(body) });
@@ -51,6 +51,13 @@ export async function albumsOf(email: string): Promise<string[]> {
   return rows.map((r) => r.id);
 }
 
+/** The newest orders, for the admin page. */
+// shortcut: the latest 200 only; add paging when there are more.
+export async function recentAlbums() {
+  const rows: Row[] = await (await send(`${albums}?select=*&order=created_at.desc&limit=200`)).json();
+  return rows.map((row) => ({ event: toEvent(row), created: row.created_at }));
+}
+
 /** What belongs in the `data` column; the rest is derived or has its own column. */
 function stored(event: FotoEvent) {
   const data: Partial<FotoEvent> = { ...event };
@@ -63,7 +70,10 @@ function stored(event: FotoEvent) {
 }
 
 export const openAlbum = (event: FotoEvent) => patch(event.id, { data: { ...stored(event), opened: true } });
-export const markPaid = (event: FotoEvent) => patch(event.id, { data: { ...stored(event), paid: true } });
+export const markPaid = (event: FotoEvent, manual?: FotoEvent["manual"]) => patch(event.id, { data: { ...stored(event), paid: true, ...(manual && { manual }) } });
+/** Remembers a payment attempt. Only while unpaid: a payment confirmed meanwhile must not be overwritten. */
+export const savePayId = (event: FotoEvent, payId: string) =>
+  send(`${albums}?id=eq.${event.id}&data->>paid=eq.false`, { method: "PATCH", body: JSON.stringify({ data: { ...stored(event), payIds: [...(event.payIds ?? []), payId].slice(-5) } }) });
 export const saveGreeting = (event: FotoEvent, greeting: string) => patch(event.id, { data: { ...stored(event), greeting: greeting || undefined } });
 export const saveOrder = (id: string, order: NonNullable<FotoEvent["order"]>) => patch(id, order);
 
