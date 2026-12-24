@@ -8,7 +8,7 @@ import { longDate } from "@/lib/card";
 import { THEMES } from "@/lib/frame-art";
 import { MAX_GREETING, phase, shiftDay, type EventType } from "@/lib/validate";
 import { Mark } from "../art";
-import { guestsText, rupiah, TRIAL, UNLIMITED } from "../order";
+import { guestsText, rupiah, TRIAL, UNLIMITED, wa } from "../order";
 import { painting } from "../tamu/a/ui";
 import { Skeleton, Spinner } from "@/app/spinner";
 
@@ -55,6 +55,7 @@ function Greeting({ album }: { album: Album }) {
 
 export default function DashboardPage() {
   const [albums, setAlbums] = useState<Album[]>();
+  const [online, setOnline] = useState(true);
   const [error, setError] = useState("");
   const [paying, setPaying] = useState("");
   const router = useRouter();
@@ -64,6 +65,7 @@ export default function DashboardPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       setAlbums(data.albums);
+      setOnline(data.online);
       setError("");
     }).catch(() => setError("Albummu belum bisa dimuat. Periksa internetmu, lalu coba lagi."));
   }, []);
@@ -116,9 +118,16 @@ export default function DashboardPage() {
                 <h3 className="font-medium wrap-break-word">{a.name}</h3>
                 <p className="text-[13px] text-paper/70">{longDate(a.date)}. {a.guests === UNLIMITED ? "Tamu tanpa batas" : `Sampai ${guestsText(a.guests)}`}, {a.quota >= UNLIMITED ? "foto tanpa batas" : `${a.quota} foto per tamu`}</p>
                 <p className="display text-[26px] lining-nums">{a.price ? rupiah(a.price) : "Harga belum tersedia"}</p>
-                <button type="button" disabled={!a.price || Boolean(paying)} onClick={() => pay(a)} className="pill pill-reverse">
-                  {paying === a.id ? <><Spinner className="mr-2 size-4" />Membuka...</> : "Bayar sekarang"}
-                </button>
+                {online ? (
+                  <button type="button" disabled={!a.price || Boolean(paying)} onClick={() => pay(a)} className="pill pill-reverse">
+                    {paying === a.id ? <><Spinner className="mr-2 size-4" />Membuka...</> : "Bayar sekarang"}
+                  </button>
+                ) : (
+                  <>
+                    <p className="text-[13px] text-paper/70">Pesananmu sudah tercatat. Album aktif setelah pembayaran kami terima.</p>
+                    <a href={wa(`Halo Ranah Digital, saya mau bayar album Vialensa "${a.name}" (${longDate(a.date)}), ${a.price ? rupiah(a.price) : "harga belum tampil"}. Nomor pesanan: ${a.id.slice(0, 8)}.`)} target="_blank" rel="noopener" className="pill pill-reverse">Bayar lewat WhatsApp</a>
+                  </>
+                )}
               </article>
             ))}
           </section>

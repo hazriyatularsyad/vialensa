@@ -1,5 +1,5 @@
 import { today } from "@/app/order";
-import { payReady, prices, startPayment } from "@/lib/activation";
+import { prices, startPayment } from "@/lib/activation";
 import { createEvent } from "@/lib/store";
 import { fail } from "@/lib/http";
 import { ownerCookie } from "@/lib/owner";
@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   if (!input?.tamu?.guests) return fail(400, "Data pesanan belum lengkap. Periksa lagi jawabanmu.");
   if (input.date < today()) return fail(400, "Tanggal acaranya sudah lewat. Pilih tanggal lain.");
   if (!isEmail(body.email)) return fail(400, "Alamat email belum benar.");
-  if (!payReady() || prices()[input.tamu.guests] === undefined) return fail(503, "Pembayaran belum bisa dipakai. Tulis ke WhatsApp kami.");
+  if (prices()[input.tamu.guests] === undefined) return fail(503, "Pembayaran belum bisa dipakai. Tulis ke WhatsApp kami.");
   if (tooMany(request.headers.get("x-forwarded-for")?.split(",")[0] ?? "local")) return fail(429, "Terlalu banyak pesanan dari jaringan ini. Coba lagi satu jam lagi, atau tulis ke WhatsApp kami.");
   let id: string | undefined;
   try {

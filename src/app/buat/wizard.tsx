@@ -170,12 +170,13 @@ function Checkout({ order, heading }: { order: Order; heading: React.RefObject<H
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [prices, setPrices] = useState<Record<string, number>>();
+  const [online, setOnline] = useState(true); // false: no Midtrans yet, so the order is paid through WhatsApp
   const price = prices && priceFor(prices, order.guests, order.quota);
   const ready = price !== undefined && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
   useEffect(() => {
     fetch("/api/tamu/harga").then((res) => (res.ok ? res.json() : Promise.reject())).then(
-      (data) => setPrices(data.prices),
+      (data) => { setPrices(data.prices); setOnline(data.online); },
       () => setError("Harga belum bisa dimuat. Muat ulang halaman ini."),
     );
     // Coming back from the payment page with the Back button restores this page as it was left.
@@ -253,9 +254,9 @@ function Checkout({ order, heading }: { order: Order; heading: React.RefObject<H
           Vendor foto (boleh kosong)
           <input maxLength={60} autoComplete="organization" value={vendor} onChange={(e) => setVendor(e.target.value)} className="min-h-11 border-b border-paper bg-transparent text-base" />
         </label>
-        <button disabled={!ready || busy} className="pill pill-reverse">{busy ? <><Spinner className="mr-2 size-4" />Sebentar...</> : "Aktifkan album"}</button>
+        <button disabled={!ready || busy} className="pill pill-reverse">{busy ? <><Spinner className="mr-2 size-4" />Sebentar...</> : online ? "Aktifkan album" : "Pesan album"}</button>
         {error && <p role="alert" className="border-y border-paper py-3 text-[15px]">{error}</p>}
-        <p className="text-[15px]">Pembayaran diproses oleh Midtrans. Ada kendala? <a href={wa("Halo Ranah Digital, saya butuh bantuan mengaktifkan album Vialensa.")} target="_blank" rel="noopener" className="underline">Tulis ke kami</a>.</p>
+        <p className="text-[15px]">{online ? "Pembayaran diproses oleh Midtrans." : "Pesananmu dicatat dulu, lalu kamu bayar lewat WhatsApp."} Ada kendala? <a href={wa("Halo Ranah Digital, saya butuh bantuan mengaktifkan album Vialensa.")} target="_blank" rel="noopener" className="underline">Tulis ke kami</a>.</p>
       </form>
     </div>
   );

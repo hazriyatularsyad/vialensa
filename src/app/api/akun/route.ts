@@ -1,5 +1,5 @@
 import { today } from "@/app/order";
-import { ownerKey, prices } from "@/lib/activation";
+import { ownerKey, payReady, prices } from "@/lib/activation";
 import { priceFor } from "@/lib/pay";
 import { getEvent } from "@/lib/store";
 import { eventStats, isRevealed, type GuestEvent } from "@/lib/guest";
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
         };
       }),
     );
-    return Response.json({ albums });
+    return Response.json({ albums, online: payReady() });
   } catch (e) {
     console.error(e);
     return fail(500, "Albummu belum bisa dimuat. Coba lagi sebentar.");

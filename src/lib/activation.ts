@@ -34,6 +34,8 @@ export async function startPayment(event: FotoEvent, typed: string) {
   const price = priceFor(prices(), event.tamu?.guests ?? 0, event.tamu?.quota ?? 0);
   if (price === undefined) throw new Error("Harga paket belum diatur.");
   await saveOrder(event.id, { email, price: String(price) });
+  // Without Midtrans the order waits on the buyer's dashboard: paid through WhatsApp, activated from /admin.
+  if (!payReady()) return "/dashboard";
   const orderId = `${event.id}.${Date.now().toString(36)}`;
   await savePayId(event, orderId);
   const { redirect_url } = await midtrans("app", "/snap/v1/transactions", {
