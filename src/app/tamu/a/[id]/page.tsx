@@ -58,7 +58,7 @@ function Thumb({ blob, className }: { blob: Blob; className: string }) {
 }
 
 /** The same decorated paper that goes into the photo, laid over the live video. */
-function FrameArt({ kind, videoW, videoH, type, title, date }: { kind: "polaroid" | "strip"; videoW: number; videoH: number; type: Info["type"]; title: string; date: string }) {
+function FrameArt({ kind, videoW, videoH, type, date, greeting }: { kind: "polaroid" | "strip"; videoW: number; videoH: number; type: Info["type"]; date: string; greeting: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     let stale = false;
@@ -68,10 +68,10 @@ function FrameArt({ kind, videoW, videoH, type, title, date }: { kind: "polaroid
       const at = frameLayout(kind, 1, videoW, videoH);
       paper.width = at.width;
       paper.height = at.height;
-      paintFrame(paper.getContext("2d")!, at, frameSlots(at, 1), type, title, date, fonts);
+      paintFrame(paper.getContext("2d")!, at, frameSlots(at, 1), type, date, fonts, greeting);
     });
     return () => { stale = true; };
-  }, [kind, videoW, videoH, type, title, date]);
+  }, [kind, videoW, videoH, type, date, greeting]);
   return <canvas ref={canvas} aria-hidden className="pointer-events-none absolute inset-0 size-full" />;
 }
 
@@ -168,7 +168,7 @@ function Camera() {
     }
   }
 
-  const framed = (shots: Blob[], kind: "polaroid" | "strip") => framePhotos(shots, kind, info!.type, info!.name, longDate(info!.date));
+  const framed = (shots: Blob[], kind: "polaroid" | "strip") => framePhotos(shots, kind, info!.type, longDate(info!.date), info!.greeting);
 
   async function shoot() {
     // Checked before the countdown, so nobody poses three times for a strip that cannot be kept.
@@ -283,7 +283,7 @@ function Camera() {
             style={{ filter: lookFilter(LOOKS[look].mix), ...(at && { left: percent(at.pad, at.width), top: percent(at.pad, at.height), width: percent(at.w, at.width), height: percent(at.h, at.height) }) }}
             className={`${at ? "absolute object-cover" : "size-full object-contain"} ${mirrored ? "-scale-x-100" : ""}`}
           />
-          {at && frame !== "polos" && <FrameArt kind={frame} videoW={size.w} videoH={size.h} type={info.type} title={info.name} date={longDate(info.date)} />}
+          {at && frame !== "polos" && <FrameArt kind={frame} videoW={size.w} videoH={size.h} type={info.type} date={longDate(info.date)} greeting={info.greeting} />}
         </div>
         </div>
         {countdown && (

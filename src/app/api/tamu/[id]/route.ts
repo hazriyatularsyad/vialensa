@@ -1,9 +1,9 @@
-import { addScan } from "@/lib/store";
+import { addScan, saveGreeting } from "@/lib/store";
 import { TRIAL } from "@/app/order";
 import { fail } from "@/lib/http";
 import { eventStats, forgetStats, isRevealed, isTrial, quotaCookie, seated, usedIds, withGuestEvent } from "@/lib/guest";
 import { ownedIds } from "@/lib/owner";
-import { isOpen } from "@/lib/validate";
+import { isOpen, MAX_GREETING, parseGreeting } from "@/lib/validate";
 
 const MAX_SCANS = 1000;
 
@@ -19,6 +19,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/tamu/[id]">)
       date: event.date,
       vendor: event.vendor,
       type: event.type,
+      greeting: event.greeting ?? "",
       quota: event.tamu.quota,
       look: event.tamu.look ?? "asli",
       used: used(event.id),
@@ -29,6 +30,18 @@ export async function GET(request: Request, ctx: RouteContext<"/api/tamu/[id]">)
       scans,
       photos,
     });
+  });
+}
+
+/** The owner changes the words on the photo frames. */
+export async function PATCH(request: Request, ctx: RouteContext<"/api/tamu/[id]">) {
+  const { id } = await ctx.params;
+  return withGuestEvent(id, async (event) => {
+    if (!ownedIds(request).includes(event.id)) return fail(403, "Hanya pembuat album yang bisa mengubah ucapan.");
+    const greeting = parseGreeting((await request.json().catch(() => null))?.greeting);
+    if (greeting === null) return fail(400, `Ucapan paling panjang ${MAX_GREETING} karakter.`);
+    await saveGreeting(event, greeting);
+    return Response.json({ greeting });
   });
 }
 

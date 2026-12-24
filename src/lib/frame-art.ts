@@ -14,9 +14,9 @@ export const THEMES: Record<EventType, { greeting: string; paper: string; line: 
 
 export async function frameFonts(): Promise<Fonts> {
   const styles = getComputedStyle(document.documentElement); // canvas cannot read CSS font classes, only the variables
-  const heading = styles.getPropertyValue("--font-playfair") || "serif";
-  const body = styles.getPropertyValue("--font-inter") || "sans-serif";
-  await Promise.all([document.fonts.load(`italic 80px ${heading}`), document.fonts.load(`40px ${body}`)]);
+  const heading = styles.getPropertyValue("--font-frame-script") || "cursive";
+  const body = styles.getPropertyValue("--font-frame-text") || "serif";
+  await Promise.all([document.fonts.load(`80px ${heading}`), document.fonts.load(`600 40px ${body}`)]);
   return { heading, body };
 }
 
@@ -54,7 +54,7 @@ function spark(c: Ctx, x: number, y: number, r: number) {
   c.fill();
 }
 
-/** The small mark between the greeting and the name: two rings, a candle, a mortarboard or a diamond. */
+/** The small mark between the greeting and the date: two rings, a candle, a mortarboard or a diamond. */
 function emblem(c: Ctx, type: EventType, x: number, y: number, u: number) {
   if (type === "wedding") {
     for (const side of [-1, 1]) stroke(c, () => c.arc(x + side * u, y, 1.6 * u, 0, Math.PI * 2));
@@ -81,9 +81,9 @@ export function paintFrame(
   size: { width: number; height: number; w: number; pad: number; bottom: number },
   slots: Slot[],
   type: EventType,
-  title: string,
   date: string,
   fonts: Fonts,
+  greeting?: string,
 ) {
   const { width, height, w, pad, bottom } = size;
   const theme = THEMES[type];
@@ -126,18 +126,21 @@ export function paintFrame(
 
   const line = (text: string, fromBottom: number, font: string, color: string) => {
     c.font = font;
+    // A long greeting gets smaller rather than squeezed, and never reaches the corner art.
+    const room = w * 0.76, wide = c.measureText(text).width;
+    if (wide > room) c.font = font.replace(/[\d.]+px/, (px) => `${(parseFloat(px) * room) / wide}px`);
     c.fillStyle = color;
     c.textAlign = "center";
-    c.fillText(text, width / 2, height - bottom * fromBottom, w * 0.76); // squeezed, never under the corner art
+    c.fillText(text, width / 2, height - bottom * fromBottom);
   };
-  line(theme.greeting, 0.64, `italic 400 ${w * 0.092}px ${fonts.heading}`, theme.ink);
+  line(greeting || theme.greeting, 0.65, `400 ${w * 0.11}px ${fonts.heading}`, theme.ink);
 
-  const y = height - bottom * 0.47;
+  const y = height - bottom * 0.45;
   c.strokeStyle = c.fillStyle = theme.line;
   c.lineWidth = 0.25 * u;
   for (const side of [-1, 1]) stroke(c, () => { c.moveTo(width / 2 + side * 7 * u, y); c.lineTo(width / 2 + side * 20 * u, y); });
   emblem(c, type, width / 2, y, u);
 
-  line(title, 0.235, `400 ${w * 0.043}px ${fonts.body}`, theme.soft);
-  line(date, 0.105, `400 ${w * 0.029}px ${fonts.body}`, theme.soft);
+  line(date, 0.27, `600 ${w * 0.036}px ${fonts.body}`, theme.soft);
+  line("by. Vialensa", 0.15, `600 ${w * 0.032}px ${fonts.body}`, theme.soft);
 }

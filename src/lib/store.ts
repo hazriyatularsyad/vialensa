@@ -64,6 +64,7 @@ function stored(event: FotoEvent) {
 
 export const openAlbum = (event: FotoEvent) => patch(event.id, { data: { ...stored(event), opened: true } });
 export const markPaid = (event: FotoEvent) => patch(event.id, { data: { ...stored(event), paid: true } });
+export const saveGreeting = (event: FotoEvent, greeting: string) => patch(event.id, { data: { ...stored(event), greeting: greeting || undefined } });
 export const saveOrder = (id: string, order: NonNullable<FotoEvent["order"]>) => patch(id, order);
 
 export async function createEvent(input: EventInput): Promise<FotoEvent> {

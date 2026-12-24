@@ -14,7 +14,7 @@ export const MAX_GUESTS = 10_000; // the "Tanpa batas" package (UNLIMITED in src
 // Events made before looks and guest counts existed have neither.
 export type Tamu = { quota: number; reveal: "langsung" | "nanti"; look?: Look; guests?: number };
 /** `paid: false` marks a public order that is not paid yet; albums made without payment have no such field. */
-export type EventInput = { name: string; date: string; vendor: string; type: EventType; tamu?: Tamu; paid?: boolean };
+export type EventInput = { name: string; date: string; vendor: string; type: EventType; tamu?: Tamu; paid?: boolean; greeting?: string };
 export type FotoEvent = EventInput & { id: string; url: string; guestFolder?: string; scanFolder?: string; opened?: boolean; order?: { email?: string; price?: string; mailed?: string } };
 
 /** Guest upload window in WIB: from the day before the event until the end of the day after. */
@@ -29,6 +29,14 @@ export const isOpen = (date: string, now?: number) => phase(date, now) === "open
 export const shiftDay = (date: string, days: number) => new Date(Date.parse(date) + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 const clean = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
+
+export const MAX_GREETING = 32;
+/** The words on the photo frames, typed by the owner. "" goes back to the default; null is refused. */
+export function parseGreeting(v: unknown) {
+  if (typeof v !== "string") return null;
+  const text = clean(v);
+  return text.length <= MAX_GREETING ? text : null;
+}
 
 export function parseEvent(body: unknown): EventInput | null {
   const b = (body ?? {}) as Record<string, unknown>;

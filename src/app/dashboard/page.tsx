@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { longDate } from "@/lib/card";
-import { phase, shiftDay, type EventType } from "@/lib/validate";
+import { THEMES } from "@/lib/frame-art";
+import { MAX_GREETING, phase, shiftDay, type EventType } from "@/lib/validate";
 import { Mark } from "../art";
 import { guestsText, rupiah, TRIAL, UNLIMITED } from "../order";
 import { painting } from "../tamu/a/ui";
@@ -13,10 +14,44 @@ import { Skeleton, Spinner } from "@/app/spinner";
 
 type Album = {
   id: string; name: string; date: string; type: EventType; guests: number; quota: number;
-  paid: boolean; revealed: boolean; price: number | null; email: string; key: string; photos: number; scans: number; cover: string | null;
+  paid: boolean; revealed: boolean; price: number | null; email: string; key: string; photos: number; scans: number; cover: string | null; greeting: string;
 };
 
 const manage = (a: Album) => `/tamu/a/${a.id}/qr?k=${a.key}`;
+
+/** The words on the guests' photo frames. Empty means the default for this kind of event. */
+function Greeting({ album }: { album: Album }) {
+  const [text, setText] = useState(album.greeting);
+  const [saving, setSaving] = useState(false);
+  const [note, setNote] = useState("");
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setNote("");
+    try {
+      const res = await fetch(`/api/tamu/${album.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ greeting: text }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error);
+      setText(data.greeting);
+      setNote(data.greeting ? "Tersimpan." : "Kembali ke ucapan bawaan.");
+    } catch (error) {
+      setNote((error as Error).message || "Ucapan belum tersimpan. Coba lagi.");
+    }
+    setSaving(false);
+  }
+
+  return (
+    <form onSubmit={save} className="grid gap-2">
+      <label htmlFor={`greeting-${album.id}`} className="text-[15px]">Ucapan di bingkai foto</label>
+      <div className="flex gap-2">
+        <input id={`greeting-${album.id}`} value={text} onChange={(e) => { setText(e.target.value); setNote(""); }} maxLength={MAX_GREETING} placeholder={THEMES[album.type].greeting} className="min-h-12 min-w-0 flex-1 rounded-pill border border-paper/30 bg-transparent px-4 placeholder:text-paper/60" />
+        <button type="submit" disabled={saving} className="pill pill-reverse">{saving ? <Spinner className="size-4" /> : "Simpan"}</button>
+      </div>
+      <p role="status" className="text-[13px] text-paper/70">{note}</p>
+    </form>
+  );
+}
 
 export default function DashboardPage() {
   const [albums, setAlbums] = useState<Album[]>();
@@ -140,7 +175,9 @@ export default function DashboardPage() {
                   <p className="text-[15px] text-paper/70">
                     {phase(a.date) === "after" ? "Masa memotret sudah selesai." : `Tamu bisa memotret dari ${longDate(shiftDay(a.date, -1))} sampai ${longDate(shiftDay(a.date, 1))}.`}
                   </p>
-                  <Link href={manage(a)} className="pill pill-reverse">{a.revealed ? "QR tamu" : "QR dan buka album"}</Link>
+                  {/* The guest QR is under "Undang tamu" in the album; only an unopened album still needs this page. */}
+                  {!a.revealed && <Link href={manage(a)} className="pill pill-reverse">QR dan buka album</Link>}
+                  <Greeting album={a} />
                   {a.guests === TRIAL.guests && (
                     <div className="grid gap-3 rounded-card border border-paper/20 p-4">
                       <p><span className="rounded-pill bg-paper px-2.5 py-0.5 text-[13px] font-medium text-ink">Uji coba</span></p>

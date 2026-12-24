@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { isEmail, isSettled, parsePrices, priceFor } from "../src/lib/pay.ts";
 import { togglePick } from "../src/lib/pick.ts";
 import { applyLook } from "../src/lib/look.ts";
-import { isOpen, LOOKS, parseEvent, parseUpload, phase, photoLimit, shiftDay } from "../src/lib/validate.ts";
+import { isOpen, LOOKS, MAX_GREETING, parseEvent, parseGreeting, parseUpload, phase, photoLimit, shiftDay } from "../src/lib/validate.ts";
 import { ownedIds, ownerCookie } from "../src/lib/owner.ts";
 import { limiter, same, sign } from "../src/lib/session.ts";
 
@@ -106,4 +106,11 @@ test("owner cookie cannot be forged or lose older albums", () => {
 
 test("blank and zero prices are not packages", () => {
   assert.deepEqual(parsePrices("5:0, 10:69000,25:,50:abc,0:5,100:-1"), { 10: 69000 });
+});
+
+test("a frame greeting is trimmed, limited, and may be emptied", () => {
+  assert.equal(parseGreeting("  Selamat   Menikah "), "Selamat Menikah");
+  assert.equal(parseGreeting(""), "");
+  assert.equal(parseGreeting("x".repeat(MAX_GREETING + 1)), null);
+  assert.equal(parseGreeting(undefined), null);
 });

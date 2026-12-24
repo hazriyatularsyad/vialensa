@@ -10,7 +10,7 @@ export const STRIP_SHOTS = 3;
 export function frameLayout(frame: "polaroid" | "strip", count: number, videoW: number, videoH: number) {
   const w = frame === "strip" ? 1080 : Math.min(videoW, 1600);
   const h = frame === "strip" ? 810 : Math.round(Math.min((w * videoH) / videoW, (w * 4) / 3));
-  const pad = Math.round(w * 0.072), gap = Math.round(w * 0.045), bottom = Math.round(w * 0.34);
+  const pad = Math.round(w * 0.072), gap = Math.round(w * 0.045), bottom = Math.round(w * 0.39);
   return { width: w + 2 * pad, height: pad + count * h + (count - 1) * gap + bottom, w, h, pad, gap, bottom };
 }
 
@@ -23,7 +23,7 @@ export function coverCrop(sourceW: number, sourceH: number, w: number, h: number
 export const frameSlots = (at: ReturnType<typeof frameLayout>, count: number) =>
   Array.from({ length: count }, (_, i) => ({ x: at.pad, y: at.pad + i * (at.h + at.gap), w: at.w, h: at.h }));
 
-export async function framePhotos(shots: Blob[], frame: "polaroid" | "strip", type: EventType, title: string, date: string): Promise<Blob> {
+export async function framePhotos(shots: Blob[], frame: "polaroid" | "strip", type: EventType, date: string, greeting?: string): Promise<Blob> {
   const images = await Promise.all(shots.map((shot) => createImageBitmap(shot)));
   const at = frameLayout(frame, images.length, images[0].width, images[0].height);
   const slots = frameSlots(at, images.length);
@@ -34,6 +34,6 @@ export async function framePhotos(shots: Blob[], frame: "polaroid" | "strip", ty
   canvas.height = at.height;
   const c = canvas.getContext("2d")!;
   images.forEach((image, i) => c.drawImage(image, ...coverCrop(image.width, image.height, at.w, at.h), slots[i].x, slots[i].y, at.w, at.h));
-  paintFrame(c, at, slots, type, title, date, fonts); // on top, so the decorations overlap the photo corners
+  paintFrame(c, at, slots, type, date, fonts, greeting); // on top, so the decorations overlap the photo corners
   return new Promise((done, fail) => canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error("canvas"))), "image/jpeg", 0.92));
 }

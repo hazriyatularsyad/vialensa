@@ -21,6 +21,7 @@ export async function GET(request: Request) {
           name: event.name,
           date: event.date,
           type: event.type,
+          greeting: event.greeting ?? "",
           guests: event.tamu.guests!,
           quota: event.tamu.quota,
           paid,
