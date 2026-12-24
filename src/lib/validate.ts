@@ -58,6 +58,9 @@ export function parseEvent(body: unknown): EventInput | null {
 // shortcut: "unlimited" still stops at 100.000 photos; raise it if a real event ever gets close.
 export const photoLimit = (tamu: Tamu) => (tamu.guests ? Math.min(tamu.guests * tamu.quota, 100_000) : 1000);
 
+/** The only pictures the album serves back. */
+export const SHOWN = /^image\/(jpeg|png|webp)$/;
+
 export type UploadInput = { folderId: string; name: string; type: string; size: number; fileId?: string };
 const ID = /^[\w-]{5,200}$/;
 
@@ -66,7 +69,7 @@ export function parseUpload(body: unknown): UploadInput | null {
   const { folderId, type, size, fileId } = b;
   const name = clean(b.name).replace(/[/\\]/g, "-").slice(0, 120);
   if (typeof folderId !== "string" || !ID.test(folderId) || !name) return null;
-  if (typeof type !== "string" || !/^image\/[\w.+-]+$/.test(type)) return null;
+  if (typeof type !== "string" || !SHOWN.test(type)) return null;
   if (typeof size !== "number" || !Number.isInteger(size) || size <= 0 || size > 50 * 1024 * 1024) return null;
   if (fileId !== undefined && (typeof fileId !== "string" || !ID.test(fileId))) return null;
   return { folderId, name, type, size, fileId };

@@ -5,7 +5,7 @@ import type { EventType, Look } from "@/lib/validate";
 
 export type Info = {
   name: string; date: string; vendor: string; type: EventType; quota: number; look: Look; used: number; open: boolean; full: boolean; owner: boolean;
-  cover: string | null; scans: number; photos: number; greeting: string;
+  scans: number; photos: number; greeting: string;
 };
 
 export const button = "inline-flex min-h-12 cursor-pointer items-center justify-center rounded-[28.8px] bg-black px-[17px] py-[9px] text-white hover:bg-[#595855] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40";

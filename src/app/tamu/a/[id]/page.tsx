@@ -12,8 +12,9 @@ import { frameFonts, paintFrame } from "@/lib/frame-art";
 import { lookFilter } from "@/lib/look";
 import { togglePick } from "@/lib/pick";
 import { addPhoto, getPhoto, photoKeys, putPhoto, removePhoto } from "@/lib/queue";
-import { api } from "@/lib/upload";
-import { LOOKS, MAX_GUESTS, phase, shiftDay, type Look } from "@/lib/validate";
+import { api, toJpeg } from "@/lib/upload";
+import { zip } from "@/lib/zip";
+import { LOOKS, MAX_GUESTS, phase, shiftDay, SHOWN, type Look } from "@/lib/validate";
 import { InviteSheet } from "../invite";
 import { button, Count, painting, type Info } from "../ui";
 import { Loading, Skeleton, Spinner } from "@/app/spinner";
@@ -22,6 +23,17 @@ const REFRESH = 15_000;
 // shortcut: unsent shots live in the phone's storage, so there is a ceiling; raise it if guests hit it.
 const MAX_DRAFTS = 30;
 const MAX_BYTES = 12 * 1024 * 1024; // the upload route refuses more
+// shortcut: a ZIP is built in the phone's memory, so big albums come in several; lower it if phones run out.
+const PER_ZIP = 100;
+
+/** Hands a file made in the page to the browser's downloads. */
+function download(file: Blob, name: string) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
 
 type Shot = { key: IDBValidKey; blob: Blob };
 
@@ -90,6 +102,7 @@ function Camera() {
   // Kept apart from `error`, which every saved shot clears: the phone camera must stay on offer.
   const [blocked, setBlocked] = useState("");
   const [busy, setBusy] = useState(false);
+  const [zipping, setZipping] = useState("");
   const [frame, setFrame] = useState<Frame>("polos");
   const [choosing, setChoosing] = useState<"filter" | "bingkai">("filter");
   const [size, setSize] = useState({ w: 3, h: 4 });
@@ -112,16 +125,19 @@ function Camera() {
     setPending(sending.length);
     return sending;
   }, [endpoint]);
-  const drain = useCallback(() => drainQueue({ change: refresh, error: setError }), [refresh]);
+  const sync = useCallback(async (data: Info) => {
+    // Photos still waiting have not reached the server's count yet.
+    const waiting = (await refresh()).filter(({ photo }) => !photo!.fileId).length;
+    setInfo(data);
+    setUsed(data.used + waiting);
+  }, [refresh]);
+  // A refusal means this phone's count is off, or the album has closed: ask the server again.
+  const refused = useCallback(() => api<Info>(`/api/tamu/${id}`).then(sync, () => {}), [id, sync]);
+  const drain = useCallback(() => drainQueue({ change: refresh, error: setError, refused }), [refresh, refused]);
 
   useEffect(() => {
-    countMe(id).catch(() => {}).then(() => api<Info>(`/api/tamu/${id}`)).then(async (data) => {
-      // Photos still waiting have not reached the server's count yet.
-      const waiting = (await refresh()).filter(({ photo }) => !photo!.fileId).length;
-      setInfo(data);
-      setUsed(data.used + waiting);
-    }, (e) => setError((e as Error).message));
-  }, [id, refresh]);
+    countMe(id).catch(() => {}).then(() => api<Info>(`/api/tamu/${id}`)).then(sync, (e) => setError((e as Error).message));
+  }, [id, sync]);
 
   // Keeps the numbers live. A failed refresh keeps the last ones; the next try is seconds away.
   useEffect(() => {
@@ -157,6 +173,8 @@ function Camera() {
   }, [id, owner, count]);
 
   async function keep(blob: Blob) {
+    // One that cannot be converted is still kept, so the guest can save it to their gallery.
+    if (blob.type && !SHOWN.test(blob.type)) blob = await toJpeg(blob).catch(() => blob);
     if (blob.size > MAX_BYTES) return setError("Foto terlalu besar (maksimal 12 MB).");
     if (drafts.length >= MAX_DRAFTS) return setError("Jepretan penuh. Unggah atau hapus beberapa dulu.");
     try {
@@ -200,7 +218,7 @@ function Camera() {
       for (const key of ticked.slice(0, left)) {
         const photo = await getPhoto(key);
         if (!photo) continue;
-        await putPhoto(key, { ...photo, draft: false, name: who ? `${who} - ${photo.name}` : photo.name });
+        await putPhoto(key, { ...photo, draft: false, name: who ? `${who} - ${photo.name.replace(/^.* - /, "")}` : photo.name });
         setUsed((n) => n + 1);
       }
       setPicked([]);
@@ -217,13 +235,38 @@ function Camera() {
   function saveAll() {
     const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
     if (apple && navigator.canShare?.({ files: shots })) return void navigator.share({ files: shots }).catch(() => {}); // closing the sheet is not an error
-    for (const file of shots) {
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(file);
-      link.download = file.name;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    for (const file of shots) download(file, file.name);
+  }
+
+  async function downloadAll(all: string[]) {
+    const parts = Math.ceil(all.length / PER_ZIP);
+    const title = info!.name.replace(/[\\/:*?"<>|]/g, "-");
+    setError("");
+    try {
+      for (let part = 0; part < parts; part++) {
+        const files: { name: string; blob: Blob }[] = [];
+        for (let i = part * PER_ZIP; i < Math.min(all.length, (part + 1) * PER_ZIP); i++) {
+          setZipping(`Menyiapkan foto ${i + 1} dari ${all.length}...`);
+          const res = await fetch(`/api/tamu/${id}/foto?f=${all[i]}`);
+          if (!res.ok) throw new Error();
+          const blob = await res.blob();
+          // The list is newest first, so number 1 is the first photo taken.
+          files.push({ name: `foto-${String(all.length - i).padStart(4, "0")}.${blob.type.split("/")[1].replace("jpeg", "jpg")}`, blob });
+        }
+        download(await zip(files), parts > 1 ? `${title} ${part + 1} dari ${parts}.zip` : `${title}.zip`);
+      }
+    } catch {
+      setError("Sebagian foto gagal diunduh. Periksa internetmu, lalu coba lagi.");
     }
+    setZipping("");
+  }
+
+  async function deleteFromAlbum(photo: string) {
+    if (!confirm("Hapus foto ini dari album? Tidak bisa dikembalikan.")) return;
+    const res = await fetch(`/api/tamu/${id}/foto?f=${photo}`, { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) return setError("Foto belum terhapus. Coba lagi.");
+    setError("");
+    setPhotos((old) => old?.filter((other) => other !== photo));
   }
 
   async function remove(key: IDBValidKey) {
@@ -244,6 +287,13 @@ function Camera() {
         <h1 className="font-display text-[43px] leading-[1.1] wrap-break-word">{info.name}</h1>
         <p>{longDate(info.date)}</p>
         <p className="max-w-[36ch]">{info.full ? "Uji coba ini sudah dipakai lima tamu." : closed}</p>
+        {/* Shots that never made it to the album are still on this phone. */}
+        {shots.length > 0 && (
+          <button type="button" className={`${button} gap-2 border border-white/25`} onClick={saveAll}>
+            <Download className="size-5" aria-hidden />
+            Simpan {shots.length} ke galeri
+          </button>
+        )}
       </div>
     );
   }
@@ -349,13 +399,8 @@ function Camera() {
       <dialog ref={tray} onClose={() => (wantsAlbum ? router.push("/dashboard") : setAtAlbum(false))} aria-label="Album acara" className="m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto bg-[#151413] text-white">
         <div className="flex min-h-full flex-col">
           <header className="relative grid min-h-[46svh] content-end">
-            {/* eslint-disable-next-line @next/next/no-img-element -- already sized, and the cover keeps changing */}
-            <img
-              src={info.cover ? `/api/tamu/${id}/cover?v=${info.cover}` : painting(info.type)}
-              alt={info.cover ? "Foto terbaru dari tamu" : ""}
-              onError={(e) => { e.currentTarget.src = painting(info.type); }}
-              className="absolute inset-0 size-full object-cover object-[50%_30%]"
-            />
+            {/* eslint-disable-next-line @next/next/no-img-element -- already sized */}
+            <img src={painting(info.type)} alt="" className="absolute inset-0 size-full object-cover object-[50%_30%]" />
             {/* The title sits on the photo, so the shade has to stay dark enough for white text on any picture. */}
             <div className="relative grid gap-4 bg-linear-to-t from-[#151413] via-[#151413]/75 to-transparent px-5 pt-24 pb-4 text-center">
               <h2 className="font-display text-[34px] leading-[1.1] text-balance wrap-break-word">{info.name}</h2>
@@ -377,17 +422,26 @@ function Camera() {
             ) : !photos?.length ? (
               <p className="rounded-[9px] border border-white/20 px-4 py-3 text-center text-sm">{photos ? "Belum ada foto dari tamu." : <>Foto masih disimpan. Tekan &quot;QR dan buka album&quot; di <Link href="/dashboard" className="underline">dashboard</Link> untuk melihatnya.</>}</p>
             ) : (
+              <>
+              <button type="button" disabled={Boolean(zipping)} onClick={() => downloadAll(photos)} className={`${button} gap-2 border border-white/25`}>
+                {zipping ? <Spinner className="size-5" /> : <Download className="size-5" aria-hidden />}
+                {zipping || "Unduh semua foto (ZIP)"}
+              </button>
               <ul aria-label="Foto dari tamu" className="grid grid-cols-3 gap-2">
                 {photos.map((photo, i) => (
-                  <li key={photo}>
+                  <li key={photo} className="relative">
                     <a href={`/api/tamu/${id}/foto?f=${photo}`} target="_blank" rel="noopener" className="relative block aspect-[3/4] overflow-hidden rounded-[9px]">
                       <Skeleton className="absolute inset-0" />
                       {/* eslint-disable-next-line @next/next/no-img-element -- already sized, behind the owner's cookie */}
-                      <img src={`/api/tamu/${id}/foto?f=${photo}`} alt={`Foto tamu ${i + 1}`} loading="lazy" className="relative size-full object-cover" />
+                      <img src={`/api/tamu/${id}/foto?f=${photo}&kecil`} alt={`Foto tamu ${i + 1}`} loading="lazy" className="relative size-full object-cover" />
                     </a>
+                    <button type="button" aria-label={`Hapus foto tamu ${i + 1}`} onClick={() => deleteFromAlbum(photo)} className="absolute right-1 bottom-1 grid size-11 cursor-pointer place-items-center rounded-full bg-black/70 text-white">
+                      <Trash2 className="size-4" aria-hidden />
+                    </button>
                   </li>
                 ))}
               </ul>
+              </>
             )}
 
             {drafts.length === 0 ? (

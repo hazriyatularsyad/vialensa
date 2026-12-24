@@ -98,10 +98,48 @@ export async function countFiles(folder: string): Promise<number> {
   }
 }
 
+/** Takes one of a guest's numbered photo slots, starting the search at `from`. Storage refuses a second
+ * object with the same name, so requests arriving together cannot take the same one. null: all taken. */
+export async function claimSlot(albumId: string, guest: string, quota: number, from: number, photo: string): Promise<number | null> {
+  for (let i = 0; i < quota; i++) {
+    const slot = (from + i) % quota;
+    const path = `/storage/v1/object/${BUCKET}/jatah/${albumId}/${guest}-${slot}`;
+    // Sent as "image/…" because the bucket takes nothing else; the text is which photo holds the slot.
+    const res = await supabase(path, { method: "POST", headers: { "content-type": "image/x-slot" }, body: new TextEncoder().encode(photo) });
+    if (res.ok) return slot;
+    const error = await res.json().catch(() => ({}));
+    if (res.status !== 409 && String(error.statusCode) !== "409") throw new Error(`Supabase error ${res.status}: ${JSON.stringify(error)}`);
+    if ((await (await send(path)).text()) === photo) return slot; // the same photo, asking again
+  }
+  return null;
+}
+
+/** The small copy of a photo, or the photo itself for one that has none. */
+export async function fetchThumb(folder: string, id: string) {
+  const small = await fetchPhoto(`kecil/${folder}/${id}`);
+  return small.ok ? small : fetchPhoto(`${folder}/${id}`);
+}
+
 /** A path inside one album's folder. The id has no dot or slash, so it cannot reach another folder. */
 export const photoPath = (folder: string, id: string) => (/^[\w-]{5,200}$/.test(id) ? `${folder}/${id}` : null);
 
 export const listPhotos = async (folder: string, limit: number) => (await listFolder(folder, limit)).map((f) => ({ id: f.name }));
+
+/** Every photo of an album, for the owner to see and download. */
+export async function listAllPhotos(folder: string) {
+  const all: { id: string }[] = [];
+  for (;;) {
+    const page = await listFolder(folder, 1000, all.length);
+    all.push(...page.map((f) => ({ id: f.name })));
+    if (page.length < 1000) return all;
+  }
+}
+
+/** The photo and its small copy. A photo without one is fine. */
+export async function deletePhoto(folder: string, id: string) {
+  await send(`/storage/v1/object/${BUCKET}/${folder}/${id}`, { method: "DELETE" });
+  await supabase(`/storage/v1/object/${BUCKET}/kecil/${folder}/${id}`, { method: "DELETE" });
+}
 
 export const latestPhoto = async (folder: string) => (await listPhotos(folder, 1))[0] ?? null;
 

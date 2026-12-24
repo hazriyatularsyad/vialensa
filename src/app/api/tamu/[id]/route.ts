@@ -1,7 +1,7 @@
 import { addScan, saveGreeting } from "@/lib/store";
 import { TRIAL } from "@/app/order";
 import { fail } from "@/lib/http";
-import { eventStats, forgetStats, isRevealed, isTrial, quotaCookie, seated, usedIds, withGuestEvent } from "@/lib/guest";
+import { eventStats, forgetStats, isTrial, quotaCookie, seated, usedIds, withGuestEvent } from "@/lib/guest";
 import { ownedIds } from "@/lib/owner";
 import { isOpen, MAX_GREETING, parseGreeting } from "@/lib/validate";
 
@@ -11,8 +11,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/tamu/[id]">)
   const { id } = await ctx.params;
   const used = (eventId: string) => usedIds(request, eventId).length;
   return withGuestEvent(id, async (event) => {
-    const { scans, photos, latest } = await eventStats(event);
-    const revealed = isRevealed(event);
+    const { scans, photos } = await eventStats(event);
     const owner = ownedIds(request).includes(event.id);
     return Response.json({
       name: event.name,
@@ -26,7 +25,6 @@ export async function GET(request: Request, ctx: RouteContext<"/api/tamu/[id]">)
       open: isOpen(event.date),
       full: isTrial(event) && !owner && !seated(request, event.id) && scans >= TRIAL.guests,
       owner,
-      cover: revealed && latest ? latest.id : null,
       scans,
       photos,
     });

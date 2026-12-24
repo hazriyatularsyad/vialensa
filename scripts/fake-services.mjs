@@ -37,6 +37,12 @@ createServer(async (req, res) => {
       if (req.method === "PUT") { photos.set(path, { type: req.headers["content-type"], data: body }); return send(200, {}); }
       return photos.has(path) ? send(400, { statusCode: "409", error: "Duplicate" }) : send(200, { url: `/object/upload/sign/vialensa/${path}?token=fake` });
     }
+    if (req.method === "POST") {
+      if (photos.has(path)) return send(400, { statusCode: "409", error: "Duplicate" });
+      photos.set(path, { type: req.headers["content-type"], data: body });
+      return send(200, {});
+    }
+    if (req.method === "DELETE") return send(photos.delete(path) ? 200 : 404, {});
     const photo = photos.get(path);
     if (!photo) return send(404, {});
     res.writeHead(200, { "content-type": photo.type });

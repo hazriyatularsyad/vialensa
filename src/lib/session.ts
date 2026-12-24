@@ -6,7 +6,10 @@ const secret = () => {
   return s;
 };
 export const sign = (value: string) => createHmac("sha256", secret()).update(value).digest("base64url");
-export const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+export const same = (a: string, b: string) => {
+  const x = Buffer.from(a), y = Buffer.from(b); // compared in bytes: equal string lengths can differ in size
+  return x.length === y.length && timingSafeEqual(x, y);
+};
 
 // shortcut: per-instance memory and a spoofable IP header; use a shared store if the site is attacked.
 export function limiter(max: number, windowMs: number) {

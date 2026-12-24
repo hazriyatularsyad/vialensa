@@ -114,3 +114,9 @@ test("a frame greeting is trimmed, limited, and may be emptied", () => {
   assert.equal(parseGreeting("x".repeat(MAX_GREETING + 1)), null);
   assert.equal(parseGreeting(undefined), null);
 });
+
+test("only the picture types the album can show are accepted", () => {
+  const upload = (type: string) => parseUpload({ folderId: "folder-1", name: "a", type, size: 10 });
+  for (const type of ["image/jpeg", "image/png", "image/webp"]) assert.ok(upload(type), type);
+  for (const type of ["image/heic", "image/svg+xml", "image/gif"]) assert.equal(upload(type), null, type);
+});

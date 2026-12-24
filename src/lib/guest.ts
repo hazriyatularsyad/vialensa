@@ -1,4 +1,5 @@
 import { TRIAL } from "@/app/order";
+import { randomUUID } from "node:crypto";
 import { countFiles, countScans, getEvent, latestPhoto } from "./store";
 import { fail } from "./http";
 import { same, sign } from "./session";
@@ -14,11 +15,14 @@ function usedCookie(request: Request, eventId: string) {
   const [list, mac] = value?.split("!") ?? [];
   return list !== undefined && mac && same(mac, sign(`${eventId}:${list}`)) ? list : null;
 }
-export const usedIds = (request: Request, eventId: string): string[] => usedCookie(request, eventId)?.split("~").filter(Boolean) ?? [];
+const items = (request: Request, eventId: string) => usedCookie(request, eventId)?.split("~").filter(Boolean) ?? [];
+export const usedIds = (request: Request, eventId: string) => items(request, eventId).filter((i) => !i.startsWith("@"));
+/** This browser's number among the guests, kept in the same cookie as "@…". */
+export const guestId = (request: Request, eventId: string) => items(request, eventId).find((i) => i.startsWith("@"))?.slice(1);
 export const seated = (request: Request, eventId: string) => usedCookie(request, eventId) !== null;
 
-export function quotaCookie(eventId: string, ids: string[]) {
-  const list = ids.join("~");
+export function quotaCookie(eventId: string, ids: string[], guest: string = randomUUID()) {
+  const list = [`@${guest}`, ...ids].join("~");
   const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
   return `tamu_${eventId}=${list}!${sign(`${eventId}:${list}`)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${secure}`;
 }
