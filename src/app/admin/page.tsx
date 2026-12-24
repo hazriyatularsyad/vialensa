@@ -1,7 +1,7 @@
 "use client";
 
-import { LogOut, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Archive, Clock3, Gift, LogOut, Moon, PackageCheck, RefreshCw, Search, Sun, TriangleAlert, Wallet } from "lucide-react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { longDate } from "@/lib/card";
 import { Mark } from "../art";
 import { guestsText, rupiah, UNLIMITED } from "../order";
@@ -13,12 +13,19 @@ type Order = {
 };
 
 const TABS = {
-  belum: ["Belum dibayar", (o: Order) => !o.paid],
-  aktif: ["Aktif", (o: Order) => o.paid && !o.trial && !o.ended],
-  selesai: ["Selesai", (o: Order) => o.paid && !o.trial && o.ended],
-  coba: ["Uji coba", (o: Order) => o.trial],
+  belum: ["Belum dibayar", "Belum", TriangleAlert, (o: Order) => !o.paid],
+  aktif: ["Aktif", "Aktif", PackageCheck, (o: Order) => o.paid && !o.trial && !o.ended],
+  selesai: ["Selesai", "Selesai", Archive, (o: Order) => o.paid && !o.trial && o.ended],
+  coba: ["Uji coba", "Coba", Gift, (o: Order) => o.trial],
 } as const;
 type Tab = keyof typeof TABS;
+
+const systemDark = "(prefers-color-scheme: dark)";
+const watchSystem = (changed: () => void) => {
+  const media = matchMedia(systemDark);
+  media.addEventListener("change", changed);
+  return () => media.removeEventListener("change", changed);
+};
 
 async function call(method: string, body?: object) {
   const res = await fetch("/api/admin", { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body) }).catch(() => null);
@@ -44,47 +51,58 @@ function Row({ order: o, changed }: { order: Order; changed: (text: string) => v
     changed(`"${o.name}" sudah aktif. ${data.sent ? "Email link album terkirim ke pemesan." : "Email tidak terkirim, jadi salin link pemilik di tab Aktif dan kirim sendiri."}`);
   }
 
+  const tone = !o.paid ? "var(--coral)" : o.trial ? "var(--ink)" : o.manual ? "var(--ochre)" : "var(--teal)";
   return (
-    <li className="grid gap-4 rounded-card border border-paper/20 p-4 md:p-5">
+    <li className="adm-card adm-order">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
         <div className="min-w-0">
-          <h2 className="text-lg font-medium wrap-break-word">{o.name}</h2>
-          <p className="text-[15px] break-all text-paper/80">{o.email || "Tanpa email"}</p>
+          <h2>{o.name}</h2>
+          <p className="adm-muted break-all">{o.email || "Tanpa email"}</p>
         </div>
-        <div className="sm:text-right">
-          <p className="font-medium">{payment(o)}</p>
-          <p className="text-[15px] text-paper/80 lining-nums">{o.price ? rupiah(o.price) : o.trial ? "Rp 0" : "Harga belum tercatat"}</p>
+        <div className="grid justify-items-start gap-1 sm:justify-items-end">
+          <p className="adm-status" style={{ "--tone": tone } as React.CSSProperties}><i aria-hidden />{payment(o)}</p>
+          <p className="text-lg font-extrabold">{o.price ? rupiah(o.price) : o.trial ? "Rp 0" : "Harga belum tercatat"}</p>
         </div>
       </div>
-      <p className="text-[15px] text-paper/80">
+      <p className="adm-muted">
         Acara {longDate(o.date)}. {o.guests && (o.guests === UNLIMITED ? "Tamu tanpa batas" : guestsText(o.guests))}{o.quota && `, ${o.quota >= UNLIMITED ? "foto tanpa batas" : `${o.quota} foto per tamu`}`}.
         {" "}Dipesan {new Date(o.created).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}.
       </p>
-      {o.manual && <p className="text-[15px] wrap-break-word">Alasan ({new Date(o.manual.at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}): {o.manual.note}</p>}
+      {o.manual && <p className="wrap-break-word">Alasan ({new Date(o.manual.at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}): {o.manual.note}</p>}
 
       {!o.paid && (
-        <div className="grid gap-4 border-t border-paper/20 pt-4">
+        <div className="adm-actionsbox">
           {o.tries > 0 ? (
-            <button type="button" disabled={Boolean(busy)} onClick={() => act("cek")} className="pill pill-reverse w-full gap-2 sm:w-fit">
+            <button type="button" disabled={Boolean(busy)} onClick={() => act("cek")} className="adm-primary w-full sm:w-fit">
               {busy === "cek" ? <Spinner className="size-4" /> : <RefreshCw className="size-4" aria-hidden />}Cek ke Midtrans
             </button>
-          ) : <p className="text-[15px] text-paper/80">Belum ada percobaan bayar yang tercatat.</p>}
+          ) : <p className="adm-muted">Belum ada percobaan bayar yang tercatat.</p>}
           <form onSubmit={(e) => { e.preventDefault(); act("aktifkan"); }} className="grid gap-2">
-            <label htmlFor={`note-${o.id}`} className="text-[15px]">Alasan mengaktifkan tanpa Midtrans</label>
+            <label htmlFor={`note-${o.id}`}>Alasan mengaktifkan tanpa Midtrans</label>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <input id={`note-${o.id}`} required minLength={3} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Contoh: transfer BCA sudah masuk" className="min-h-12 min-w-0 flex-1 rounded-pill border border-paper/40 bg-transparent px-4 placeholder:text-paper/60" />
-              <button disabled={Boolean(busy)} className="pill gap-2 border border-paper/40">{busy === "aktifkan" && <Spinner className="size-4" />}Aktifkan manual</button>
+              <input id={`note-${o.id}`} required minLength={3} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Contoh: transfer BCA sudah masuk" className="adm-field sm:flex-1" />
+              <button disabled={Boolean(busy)} className="adm-secondary">{busy === "aktifkan" && <Spinner className="size-4" />}Aktifkan manual</button>
             </div>
           </form>
         </div>
       )}
       {o.link && (
-        <button type="button" onClick={() => navigator.clipboard.writeText(o.link!).then(() => setMessage("Link pemilik tersalin. Kirim hanya ke pemesan."), () => setMessage("Link tidak bisa disalin di browser ini."))} className="min-h-11 w-fit cursor-pointer text-left text-[15px] underline">
+        <button type="button" onClick={() => navigator.clipboard.writeText(o.link!).then(() => setMessage("Link pemilik tersalin. Kirim hanya ke pemesan."), () => setMessage("Link tidak bisa disalin di browser ini."))} className="adm-secondary w-full sm:w-fit">
           Salin link pemilik
         </button>
       )}
-      <p role="status" className="text-[15px] empty:hidden">{message}</p>
+      <p role="status" className="empty:hidden">{message}</p>
     </li>
+  );
+}
+
+function Metric({ title, icon, value, detail, tone }: { title: string; icon: React.ReactNode; value: string; detail: string; tone?: "teal" }) {
+  return (
+    <article className="adm-card adm-metric" data-tone={tone}>
+      <header><span>{title}</span><span aria-hidden>{icon}</span></header>
+      <strong>{value}</strong>
+      <small>{detail}</small>
+    </article>
   );
 }
 
@@ -96,6 +114,9 @@ export default function AdminPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
+  const [chosen, setTheme] = useState<"light" | "dark">();
+  const prefersDark = useSyncExternalStore(watchSystem, () => matchMedia(systemDark).matches, () => false);
+  const theme = chosen ?? (prefersDark ? "dark" : "light");
 
   const load = useCallback(() => call("GET").then(({ status, data, error }) => {
     if (status === 401) return setOrders(null);
@@ -115,49 +136,89 @@ export default function AdminPage() {
 
   const words = search.trim().toLowerCase();
   const found = orders?.filter((o) => !words || `${o.name} ${o.email} ${o.id}`.toLowerCase().includes(words)) ?? [];
-  const shown = found.filter(TABS[tab][1]);
+  const shown = found.filter(TABS[tab][3]);
+  const paid = orders?.filter((o) => o.paid && !o.trial) ?? [];
+  const waiting = orders?.filter((o) => !o.paid) ?? [];
+  const total = (list: Order[]) => rupiah(list.reduce((sum, o) => sum + (o.price ?? 0), 0));
+  const themeButton = (
+    <button type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} className="adm-icon" aria-label={theme === "light" ? "Ganti ke tema gelap" : "Ganti ke tema terang"}>
+      {theme === "light" ? <Moon className="size-4" aria-hidden /> : <Sun className="size-4" aria-hidden />}
+    </button>
+  );
 
   return (
-    <div className="min-h-svh bg-ink text-paper">
-      <main className="mx-auto grid max-w-4xl content-start gap-6 px-5 py-5 md:py-8">
-        <div className="flex items-center justify-between gap-4">
-          <h1 className="flex items-center gap-2"><Mark /><span className="display text-xl">Vialensa admin</span></h1>
-          {orders && (
-            <button type="button" onClick={async () => { const { error } = await call("DELETE"); if (error) setError(error); else setOrders(null); }} className="inline-flex min-h-11 cursor-pointer items-center gap-2 hover:underline"><LogOut className="size-4" aria-hidden />Keluar</button>
-          )}
-        </div>
-
-        {orders === null ? (
-          <form onSubmit={signIn} className="mx-auto mt-16 grid w-full max-w-sm gap-6">
+    <div className="adm" data-theme={theme}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- decoration, already sized */}
+      <img className="adm-bg" src="/lukisan/wedding.jpg" alt="" />
+      {orders === null ? (
+        <main className="adm-center">
+          <form onSubmit={signIn} className="adm-login adm-glass">
+            <div className="flex items-center justify-between gap-3">
+              <h1 className="flex items-center gap-2 text-xl font-extrabold"><Mark />Vialensa admin</h1>
+              {themeButton}
+            </div>
             <label className="grid gap-2">
               Kata sandi admin
-              <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="min-h-12 rounded-pill border border-paper/40 bg-transparent px-4" />
+              <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="adm-field" />
             </label>
             {error && <p role="alert">{error}</p>}
-            <button disabled={busy} className="pill pill-reverse">{busy ? <Spinner className="size-4" /> : "Masuk"}</button>
+            <button disabled={busy} className="adm-primary">{busy ? <Spinner className="size-4" /> : "Masuk"}</button>
           </form>
-        ) : (
-          <>
-            {error && <p role="alert" className="rounded-card border border-paper/30 p-4">{error} <button type="button" onClick={load} className="cursor-pointer underline">Coba lagi</button></p>}
-            <p role="status" className="rounded-card border border-paper/30 p-4 empty:hidden">{done}</p>
-            <label className="grid gap-2 text-[15px]">
-              Cari nama acara, email, atau nomor pesanan
-              <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="min-h-12 rounded-pill border border-paper/40 bg-transparent px-4 text-base" />
-            </label>
-            <div role="group" aria-label="Status pesanan" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {(Object.keys(TABS) as Tab[]).map((key) => (
-                <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)} className="pill border border-paper/30 aria-pressed:bg-paper aria-pressed:text-ink">
-                  {TABS[key][0]} ({found.filter(TABS[key][1]).length})
-                </button>
-              ))}
+        </main>
+      ) : (
+        <div className="adm-shell">
+          <header className="adm-top adm-glass">
+            <div className="adm-brand"><Mark /><div><strong>VIALENSA</strong><small>Admin</small></div></div>
+            <div className="adm-ask">
+              <span className="adm-orb" aria-hidden />
+              <input type="search" aria-label="Cari nama acara, email, atau nomor pesanan" placeholder="Cari acara, email, atau nomor" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <Search className="size-4" aria-hidden />
             </div>
-            {!orders ? !error && <div role="status" aria-label="Memuat pesanan"><Skeleton className="h-40 rounded-card!" /></div>
-              : shown.length === 0 ? <p className="py-10 text-center text-paper/80">{words ? "Tidak ada pesanan yang cocok di sini." : "Belum ada pesanan di sini."}</p>
-              : <ul className="grid gap-4">{shown.map((o) => <Row key={o.id} order={o} changed={(text) => { setDone(text); load(); }} />)}</ul>}
-            {orders && orders.length >= 200 && <p className="text-[15px] text-paper/80">Hanya 200 pesanan terbaru yang tampil.</p>}
-          </>
-        )}
-      </main>
+            <div className="adm-actions">
+              {themeButton}
+              <button type="button" onClick={load} className="adm-icon" aria-label="Muat ulang pesanan"><RefreshCw className="size-4" aria-hidden /></button>
+              <button type="button" onClick={async () => { const { error } = await call("DELETE"); if (error) setError(error); else setOrders(null); }} className="adm-icon" aria-label="Keluar"><LogOut className="size-4" aria-hidden /></button>
+            </div>
+          </header>
+
+          <div className="adm-wrap">
+            <nav aria-label="Status pesanan" className="adm-dock adm-glass">
+              {(Object.keys(TABS) as Tab[]).map((key) => {
+                const [label, short, Icon, match] = TABS[key];
+                const n = found.filter(match).length;
+                return (
+                  <button key={key} type="button" aria-pressed={tab === key} aria-label={`${label} (${n})`} onClick={() => setTab(key)}>
+                    <Icon className="size-4" aria-hidden />
+                    <span aria-hidden>{short} ({n})</span>
+                  </button>
+                );
+              })}
+            </nav>
+            <main className="adm-stage adm-glass">
+              <div className="adm-head">
+                <div>
+                  <h1>{TABS[tab][0]}</h1>
+                  <p>{shown.length} pesanan{words ? " cocok dengan pencarian" : ""}{orders && orders.length >= 200 ? ". Hanya 200 pesanan terbaru yang dihitung." : ""}</p>
+                </div>
+              </div>
+              {error && <p role="alert" className="adm-note">{error} <button type="button" onClick={load} className="underline">Coba lagi</button></p>}
+              <p role="status" className="adm-note">{done}</p>
+              {!orders ? !error && <div role="status" aria-label="Memuat pesanan"><Skeleton className="h-40 rounded-card!" /></div> : (
+                <>
+                  <div className="adm-metrics">
+                    <Metric title="Pendapatan" tone="teal" icon={<Wallet className="size-4" />} value={total(paid)} detail={`${paid.length} pesanan, ${paid.filter((o) => o.manual).length} diaktifkan manual`} />
+                    <Metric title="Acara berjalan" icon={<PackageCheck className="size-4" />} value={String(paid.filter((o) => !o.ended).length)} detail="lunas, belum lewat" />
+                    <Metric title="Belum dibayar" icon={<Clock3 className="size-4" />} value={String(waiting.length)} detail={`senilai ${total(waiting)}`} />
+                    <Metric title="Uji coba" icon={<Gift className="size-4" />} value={String(orders.filter((o) => o.trial).length)} detail="album gratis" />
+                  </div>
+                  {shown.length === 0 ? <p className="adm-empty">{words ? "Tidak ada pesanan yang cocok di sini." : "Belum ada pesanan di sini."}</p>
+                    : <ul className="adm-list">{shown.map((o) => <Row key={o.id} order={o} changed={(text) => { setDone(text); load(); }} />)}</ul>}
+                </>
+              )}
+            </main>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
