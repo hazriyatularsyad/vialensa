@@ -1,4 +1,4 @@
-import { adminCookie, adminReady, clearAdminCookie, isAdmin, isPassword } from "@/lib/admin";
+import { adminReady, endAdmin, isAdmin, isPassword, startAdmin } from "@/lib/admin";
 import { activateByHand, checkPayment, ownerLink } from "@/lib/activation";
 import { TRIAL } from "@/app/order";
 import { fail } from "@/lib/http";
@@ -11,8 +11,8 @@ const signedOut = () => fail(401, "Masuk dulu sebagai admin.");
 
 /** The newest orders, paid and not. */
 export async function GET(request: Request) {
-  if (!isAdmin(request)) return signedOut();
   try {
+    if (!(await isAdmin(request))) return signedOut();
     const orders = (await recentAlbums()).map(({ event, created }) => {
       const paid = event.paid !== false;
       return {
@@ -37,14 +37,19 @@ export async function POST(request: Request) {
   if (tooMany(request.headers.get("x-forwarded-for")?.split(",")[0] ?? "local")) return fail(429, "Terlalu sering mencoba. Coba lagi 15 menit lagi.");
   const body = await request.json().catch(() => null);
   if (!isPassword(body?.password)) return fail(401, "Kata sandi salah.");
-  return new Response(null, { status: 204, headers: { "set-cookie": adminCookie() } });
+  try {
+    return new Response(null, { status: 204, headers: { "set-cookie": await startAdmin() } });
+  } catch (e) {
+    console.error(e);
+    return fail(500, "Belum bisa masuk. Coba lagi sebentar.");
+  }
 }
 
 /** Asks Midtrans again, or activates an order by hand. */
 export async function PATCH(request: Request) {
-  if (!isAdmin(request)) return signedOut();
   const body = await request.json().catch(() => null);
   try {
+    if (!(await isAdmin(request))) return signedOut();
     const event = await getEvent(String(body?.id ?? ""));
     if (!event) return fail(404, "Pesanan tidak ditemukan.");
     if (event.paid !== false) return fail(409, "Album ini sudah aktif. Muat ulang daftarnya.");
@@ -59,6 +64,11 @@ export async function PATCH(request: Request) {
 }
 
 /** Keluar. */
-export async function DELETE() {
-  return new Response(null, { status: 204, headers: { "set-cookie": clearAdminCookie() } });
+export async function DELETE(request: Request) {
+  try {
+    return new Response(null, { status: 204, headers: { "set-cookie": await endAdmin(request) } });
+  } catch (e) {
+    console.error(e);
+    return fail(500, "Belum keluar. Coba lagi.");
+  }
 }

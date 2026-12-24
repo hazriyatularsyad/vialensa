@@ -166,3 +166,14 @@ export async function startUpload({ folderId, fileId }: UploadInput) {
   }
   return { fileId: id, url: `${config().url}/storage/v1${data.url}` };
 }
+
+// One empty object per signed-in admin, so signing out can take the session away from every copy of its cookie.
+export const saveSession = (id: string) =>
+  send(`/storage/v1/object/${BUCKET}/admin/${id}`, { method: "POST", headers: { "content-type": "image/x-session" }, body: new TextEncoder().encode("1") });
+export const dropSession = (id: string) => send(`/storage/v1/object/${BUCKET}/admin/${id}`, { method: "DELETE" });
+/** Asked through the listing, which reads the database: a download could be answered from a cache after the delete. */
+export async function hasSession(id: string) {
+  const body = JSON.stringify({ prefix: "admin", search: id, limit: 1 });
+  const found: Stored[] = await (await send(`/storage/v1/object/list/${BUCKET}`, { method: "POST", body })).json();
+  return found.some((s) => s.name === id);
+}

@@ -30,8 +30,8 @@ createServer(async (req, res) => {
   if (object) {
     const [, kind, path] = object;
     if (kind === "list/") {
-      const { prefix, limit, offset = 0 } = JSON.parse(body);
-      return send(200, [...photos.keys()].filter((p) => p.startsWith(`${prefix}/`)).reverse().slice(offset, offset + limit).map((p) => ({ name: p.slice(prefix.length + 1) })));
+      const { prefix, limit, offset = 0, search = "" } = JSON.parse(body);
+      return send(200, [...photos.keys()].filter((p) => p.startsWith(`${prefix}/`) && p.includes(search)).reverse().slice(offset, offset + limit).map((p) => ({ name: p.slice(prefix.length + 1) })));
     }
     if (kind === "upload/sign/") {
       if (req.method === "PUT") { photos.set(path, { type: req.headers["content-type"], data: body }); return send(200, {}); }
